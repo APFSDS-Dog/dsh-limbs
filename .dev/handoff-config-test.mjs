@@ -177,11 +177,59 @@ try {
     check('inject=true → 计入 injected', stats.injected === 1, JSON.stringify(stats))
   }
 
-  // 缺配置 = 默认 true（不能因为文件不存在就静默关掉）
+  // 缺配置 = **零注入**（2026-11-27 修 1c：判据从「inject」扩成「配置存在 && inject」）
+  //
+  // 旧行为是「缺配置落回默认 inject:true，于是照常注入」——那会让空目录也收到一份
+  // 「账表为空 / 无待拍板」的骨架（A/B 两样本字节级相同，259 字）。注入是给「本项目」
+  // 用的，没声明过自己的目录不该被猜成项目。
   {
     const bare = await makeProject('dsh-limbs-m8-nocfg-')
-    check('缺 .dsh/handoff.yaml 时 config.inject 仍是 true',
-      (await readHandoffConfig(bare)).config.inject === true)
+    const configRead = await readHandoffConfig(bare)
+    check('缺 .dsh/handoff.yaml 时 config.inject 仍是默认 true（默认值本身没变）',
+      configRead.config.inject === true)
+    check('缺 .dsh/handoff.yaml 时 readHandoffConfig 报 exists=false', configRead.exists === false,
+      JSON.stringify({ exists: configRead.exists }))
+    check('缺文件时因为没有配置项，found 也是 false', configRead.found === false)
+
+    const { listener, stats } = createHandoffAssembler()
+    const agent = { session: { header: { cwd: bare } }, inbox: { prepend: () => {} } }
+    const userMessage = { id: 'm-user', role: 'user', content: [{ type: 'text', text: '开工' }] }
+    const decision = await listener(
+      { agent, messages: [userMessage], step: 1, signal: undefined },
+      async () => ({ kind: 'enter', messages: [userMessage] }),
+    )
+    check('无配置文件 → 一个字都不注入', decision.messages.length === 1
+      && decision.messages[0].id === 'm-user',
+      JSON.stringify(decision.messages.map(m => m.id ?? 'injected')))
+    check('无配置文件 → 计入 skipped（不是 injected）', stats.skipped === 1 && stats.injected === 0,
+      JSON.stringify(stats))
+
+    // 空目录（连 PROJECT_PROGRESS.md 都没有）：更不该注入什么骨架。
+    const emptyDir = await tempDir('dsh-limbs-m8-empty-')
+    const emptyAssembler = createHandoffAssembler()
+    const emptyAgent = { session: { header: { cwd: emptyDir } }, inbox: { prepend: () => {} } }
+    const emptyDecision = await emptyAssembler.listener(
+      { agent: emptyAgent, messages: [userMessage], step: 1, signal: undefined },
+      async () => ({ kind: 'enter', messages: [userMessage] }),
+    )
+    check('空目录（无项目任何文件）→ 零注入', emptyDecision.messages.length === 1
+      && emptyAssembler.stats.skipped === 1, JSON.stringify(emptyAssembler.stats))
+
+    // 只有注释、零配置项的文件：**声明过自己**，生效值全默认（含 inject=true）→ 要注入。
+    const commentOnly = await makeProject('dsh-limbs-m8-commentonly-', { config: '# 只是注释\n' })
+    const commentRead = await readHandoffConfig(commentOnly)
+    check('只有注释的配置：exists=true 但 found=false',
+      commentRead.exists === true && commentRead.found === false,
+      JSON.stringify({ exists: commentRead.exists, found: commentRead.found }))
+    const commentAssembler = createHandoffAssembler()
+    const commentAgent = { session: { header: { cwd: commentOnly } }, inbox: { prepend: () => {} } }
+    const commentDecision = await commentAssembler.listener(
+      { agent: commentAgent, messages: [userMessage], step: 1, signal: undefined },
+      async () => ({ kind: 'enter', messages: [userMessage] }),
+    )
+    check('声明过自己（文件在）且默认 inject=true → 注入一次',
+      commentDecision.messages.length === 2 && commentAssembler.stats.injected === 1,
+      JSON.stringify(commentAssembler.stats))
   }
 
   // ═══════════════════════════════════════════════════════════════════════

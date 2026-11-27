@@ -74,6 +74,7 @@ CONFIG = {
         '~/.dsh/skills',            # DSH 用户级（跨项目共享一份）
         '.workbuddy/skills',        # WorkBuddy 项目级（兼容旧环境）
         '~/.workbuddy/skills',      # WorkBuddy 用户级（兼容旧环境）
+        'assets/skills',            # 本插件随包发布的技能（2026-11-27 迁入的唯一源）
     ],
     'skill_prefix': 'proj-',
 
@@ -107,6 +108,12 @@ CONFIG = {
         '.workbuddy', '.dsh', '.claude', '.cursor', '.codex',
         'Plugins', '.venv', 'venv', '__pycache__',
         'memory', 'logs', 'sessions', 'traces',
+        # 2026-11-27：`assets/` 是**随包发布的数据**（目前只有 assets/skills/ 的
+        # 6 份 SKILL.md）。它们不是本项目文档：正文里引用的 `交接机制-决策记录.md`
+        # 之类属于**被服务的那套项目架子**，在本仓库里本来就不该存在 ——
+        # 扫进来必然被判成悬空引用。技能本身由 `skill_dirs` 里的
+        # `assets/skills` 单独检查（名字是否存在、收尾协议是否覆盖落点）。
+        'assets',
     },
 
     # 数据目录名 —— 与 {{DATA_DIR}} 占位符保持一致。
