@@ -82,8 +82,9 @@ user message；而判据只看 user message。所以「一句话 = 一次授权�
 1. **只能看本轮** —— `ctx.agents.turnBoundaryOf(session).openTurnStartSeq` 之后的事件。
    上一轮说过口令不算本轮授权。
 2. **只能看人** —— `source.kind === 'user'` **且有 `rpcId`**（官方 `'user-rpc'` 源）。
-   热层自己注入的消息也是 `kind: 'user'`（`createLocalUserMessage`），正文里还写着
-   「要收尾请项目主说「任务收尾」」—— 只按 kind 判 = 热层自己授权自己。
+   模块七自己的热层注入从 2026-11-27 起用专属 kind（`limbs-hot-layer`），
+   本来就不在 `'user'` 这一档；即便哪天改回去，它也没有 `rpcId` ——
+   只按 kind 判 = 热层自己授权自己。
 3. **只能看本次会话自己的** —— 跳过 `inheritedEventCount` 之前的 fork 继承前缀；
    `header.origin === 'subagent'` 直接拒（子代理不能替项目主签字）。
 
@@ -257,6 +258,18 @@ ctx.get('dshHomePath')('dsh-limbs', 'handoff-tokens.json')  // → <DSH_HOME>/ds
 `.dsh/handoff.yaml`（缺失即用默认值）。插件全局安装，**配置必须落项目里**，否则多项目串话。
 
 > 现在这条有双重保障：5.1 让注入天然按 cwd 隔离，`.dsh/handoff.yaml` 只管项目自己的开关项（比如某项目要不要收尾提醒）。**别把隔离的希望全押在配置文件上。**
+
+**2026-11-27 补一条硬判据（修 1c）**：热注入的开关从「`config.inject`」
+扩成「**配置文件存在 且 `inject: true`**」。
+
+- 原判据只有 `config.inject !== true`，而配置缺失时 `resolveHandoffConfig({})`
+  落回默认 `inject: true` —— 于是**空目录**（没有 `.dsh/handoff.yaml`、
+  没有 `PROJECT_PROGRESS.md`）也会收到一份「账表为空 / 无待拍板」的骨架
+  （两个空目录样本字节级相同，259 字）。
+- 注入是给「**本项目**」用的；一个从没声明过自己的目录，插件不该猜它是项目。
+- 判据用文件在不在（`readHandoffConfig()` 的 `exists`），**不是**「里面有没有配置项」
+  （`found`）：一份只有注释、零配置项的文件仍算「声明过」，此时生效值全是默认值。
+- 真写闸（`commit`）不变：仍是 `write: true` + 令牌 + 权限档 + 写后自检四道。
 
 ---
 

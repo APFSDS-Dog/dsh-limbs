@@ -301,6 +301,7 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\projects-ui-test.mjs          # 模块八段 2：左栏入口 + 一级页
 & '<DSH 可执行文件>' .dev\host-bridge-test.mjs        # Host 三桥挂载（webServer 迟到 / 缺席 / 重复）
 & '<DSH 可执行文件>' .dev\projects-detail-test.mjs      # 模块八段 3：二级页
+& '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：6 个 proj-* 技能的 frontmatter / rank / 打包白名单
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 
