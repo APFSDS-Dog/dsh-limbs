@@ -37,7 +37,7 @@
 | 技术栈 | 原生 ESM JavaScript（**无构建步骤**）+ DSH 插件宿主 API（cordis） |
 | 当前阶段 | v0.2（v0.1.0 已发布上架） |
 | 数据源 | **无数据表** —— 插件只读写 JSON 配置与 `<DSH_HOME>` 下的状态文件（`dsh-limbs/`：模型档位、令牌、**复盘报告**） |
-| 发布物 | `lib/` · `Docs/` · `locale/` · `icon.svg` · `cordis.patch.yml` · `README.md`（见 `package.json` 的 `files`） |
+| 发布物 | `lib/` · `assets/` · `Docs/` · `locale/` · `icon.svg` · `cordis.patch.yml` · `README.md`（见 `package.json` 的 `files`） |
 
 > ⚠️ **多机开发**：路径按 `hostname` 查表，别把某一台机器的盘符写成"工程根"。机器相关路径统一放 `Docs/tech/机器环境档案.md`。
 
@@ -48,17 +48,18 @@
 > ⚠️ 本小节**是唯一允许写具体数字的地方** —— 因为它标了核对日期，是"**当时的事实**"，不是永久断言。
 > 每次核对**重写整节**，不要追加（追加必腐坏）。
 
-**核对日期：2026-11-27**
+**核对日期：2026-11-28**
 
 | 项 | 实测值 | 怎么核的 |
 |---|---|---|
-| JS 源文件 | `lib/` 6 个（+ `lib/model-management/1` 个 = 递归 7） | `Get-ChildItem lib -File` / `-Recurse -Filter *.js` |
+| JS 源文件 | `lib/` 7 个（+ `lib/model-management/1` 个 = 递归 8） | `Get-ChildItem lib -File` / `-Recurse -Filter *.js` |
 | JS 工具脚本 | `tools/` 1 个（`.mjs`，选择器渲染回归） | `Get-ChildItem tools -Filter *.mjs` |
 | PowerShell 工具 | 8 个（真机操作用） | `Get-ChildItem tools -Filter *.ps1` |
+| 随包技能 | `assets/skills/` 6 个 `proj-*`（模块九注册进 `ctx.skills`） | `Get-ChildItem assets\skills -Directory` |
 | 文档数 | **不写死** —— 以 `check-docs.ps1` 的「扫描文档: N 份」为准 | `pwsh -File ./check-docs.ps1` |
-| 文档自检 | **全绿**（技能相关 2 项因未安装跳过） | 同上 —— ⚠️ **不能用 `python check_docs.py`**，本机 `python` 是 WindowsApps 占位桩；**项数以脚本输出为准，不写死** |
+| 文档自检 | **全绿，无跳过项**（技能已随包装上，不再有「未安装跳过」） | 同上 —— ⚠️ **不能用 `python check_docs.py`**，本机 `python` 是 WindowsApps 占位桩；**项数以脚本输出为准，不写死** |
 | 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；peer 为宿主提供的 `cordis` / `typert-protocol` / `react`，另加 **`@deepseek-ai/schemastery`（optional，模块三 Host Config 用）** | `package.json` 的 `peerDependencies` |
-| 离线测试 | **不写死套数与条数** —— 模型管理 / UI 壳 / 复盘 / **复盘落盘** / **落点冒烟** / 设置跳转 / 窗口交接 / 模块八配置 / 模块八一级页 / 模块八二级页 / **Host 三桥挂载**，另有选择器回归；清单与条数都以 `README.md` §开发 与各脚本自己的输出为准 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
+| 离线测试 | **不写死套数与条数** —— 模型管理 / UI 壳 / 复盘 / **复盘落盘** / **落点冒烟** / 设置跳转 / 窗口交接 / 模块八配置 / 模块八一级页 / 模块八二级页 / **Host 三桥挂载** / **模块九技能**，另有选择器回归；清单与条数都以 `README.md` §开发 与各脚本自己的输出为准 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
 ---
 
 ## 三、目录职责
@@ -69,7 +70,8 @@
 | 目录 | 装什么 | 不进 git？ |
 |---|---|---|
 | `Docs/` | 全部文档（**含随包发布的插件文档**，见 `DOCS_LAYOUT.md`） | — |
-| `lib/` | 全部源码：Host 半边 `host.js` · Client 半边 `client.js` · `model-management/` · 复盘报告落盘 `review-store.js` | — |
+| `lib/` | 全部源码：Host 半边 `host.js` · Client 半边 `client.js` · `model-management/` · 复盘报告落盘 `review-store.js` · 模块九技能注册 `skills.js` | — |
+| `assets/` | **随包发布的数据**：目前只有 `assets/skills/`（6 个 `proj-*` 技能的唯一源）。⚠️ 它**不是本项目文档**，`check_docs.py` 的 `skip_dirs` 已排除；技能本身由 `skill_dirs` 单独检查 | — |
 | `tools/` | 真机操作与回归脚本（PowerShell + mjs） | — |
 | `locale/` | 插件多语言 | — |
 | `.dev/` | 离线测试与只读排查脚本 | ⚠️ 仅忽略 `node_modules/`（脚本入库） |
