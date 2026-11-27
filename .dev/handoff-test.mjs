@@ -24,6 +24,7 @@ import {
   AUTHORIZATION_PHRASES,
   DEFAULT_HANDOFF_CONFIG,
   DEVLOG_SECTIONS,
+  HANDOFF_HOT_LAYER_KIND,
   HANDOFF_TOKEN_TTL_MS,
   LEDGER_COLUMNS,
   LEDGER_RECENT_LIMIT,
@@ -36,11 +37,13 @@ import {
   composeHotLayer,
   consumeHandoffToken,
   createHandoffAssembler,
+  createLocalUserMessage,
   dateStamp,
   devlogFileName,
   devlogSummary,
   dryRunCommit,
   handoffTokenFile,
+  isHandoffHotLayer,
   isHumanUserSource,
   issueHandoffToken,
   latestDevlogFile,
@@ -304,8 +307,11 @@ const fakeCompose = async () => '哈喽，这是注入的热层。'
 {
   const { listener, stats } = createHandoffAssembler({ compose: fakeCompose })
   const agent = { session: { header: { cwd: root } }, inbox: { prepend: () => {} } }
-  const userMessage = { id: 'm-user', role: 'user', content: [{ type: 'text', text: '接着做模块七' }] }
-  const runtimeContext = { id: 'm-runtime', role: 'user', content: [{ type: 'text', text: 'runtime ctx' }] }
+  const userMessage = { id: 'm-user', role: 'user', content: [{ type: 'text', text: '接着做模块七' }], source: { kind: 'user', rpcId: 'rpc-1' } }
+  // 用**真实的 kind**（runtime-context），不用随手编的字符串：
+  // 官方 agent-loop 的默认 next() 把 runtime-context 追加在 claimed 之后，
+  // 热层必须插在它前面 —— 这是验收④里**确定**的那一条。
+  const runtimeContext = { id: 'm-runtime', role: 'user', content: [{ type: 'text', text: 'runtime ctx' }], source: { kind: 'runtime-context', form: 'snapshot', sections: [] } }
   const claimed = [userMessage]
   const decision = await listener(
     { agent, messages: claimed, step: 1, signal: undefined },
@@ -318,9 +324,31 @@ const fakeCompose = async () => '哈喽，这是注入的热层。'
     && decision.messages[1].content[0].text.includes('热层')
     && decision.messages[2].id === 'm-runtime',
     JSON.stringify(decision.messages.map(message => message.id ?? 'injected')))
+  check('热层确实排在 runtime-context 之前（按真实 source.kind 判）',
+    decision.messages.findIndex(m => isHandoffHotLayer(m.source))
+      < decision.messages.findIndex(m => m.source?.kind === 'runtime-context')
+    && decision.messages.findIndex(m => isHandoffHotLayer(m.source)) >= 0,
+    JSON.stringify(decision.messages.map(m => m.source?.kind)))
   check('已有提问时计入 injected', stats.injected === 1 && stats.deferred === 0, JSON.stringify(stats))
   check('注入的消息带稳定 id',
     typeof decision.messages[1].id === 'string' && decision.messages[1].id.length > 0)
+}
+
+// (b2) source 标识：热层用专属 kind，真人消息不会被误认（验收②）
+{
+  const message = createLocalUserMessage('【模块七 · 窗口交接 · 热层注入】随便什么正文')
+  check('热层消息用专属 source.kind（不再是 kind:user）',
+    message.source.kind === HANDOFF_HOT_LAYER_KIND && message.source.kind !== 'user',
+    JSON.stringify(message.source))
+  check('热层消息能被 isHandoffHotLayer() 认出', isHandoffHotLayer(message.source))
+  check('热层不声明 form（保持官方默认形态）', !('form' in message.source), JSON.stringify(message.source))
+  check('热层没有 rpcId', !('rpcId' in message.source))
+  const human = { kind: 'user', rpcId: 'rpc-abc' }
+  check('真人消息（带 rpcId）不会被误认成热层', !isHandoffHotLayer(human))
+  check('真人消息仍被 isHumanUserSource() 认成人类输入', isHumanUserSource(human))
+  check('热层不会被 isHumanUserSource() 认成人类输入', !isHumanUserSource(message.source))
+  check('kind:user 但无 rpcId 也不算人类输入（旧形态的兜底仍在）',
+    !isHumanUserSource({ kind: 'user' }))
 }
 
 // (c) reject 不注入
