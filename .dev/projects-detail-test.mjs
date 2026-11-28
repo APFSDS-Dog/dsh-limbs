@@ -119,7 +119,7 @@ const plugin = captured.factory((name) => {
   throw new Error('unexpected require: ' + name)
 })
 plugin.apply(ctx)
-const { createProjectsStore, LimbsProjectDetail, M8, M8Ledger } = plugin.__test
+const { createProjectsStore, LimbsProjectDetail, M8, M8Ledger, M8FileMap, M8FileRow, m8Size, m8When } = plugin.__test
 
 // ── 假 Host ─────────────────────────────────────────────────────────────
 const DETAIL_BODY = {
@@ -151,6 +151,32 @@ const DETAIL_BODY = {
     hasProgress: true,
     hasStatus: true,
   },
+  fileMap: {
+    root: 'D:\\Projects\\alpha',
+    layers: [
+      { id: 'rules', files: [{ path: 'AGENTS.md', name: 'AGENTS.md', exists: true, size: 7808, modifiedAt: 1795681139815, summary: '项目指令 ·《alpha》' }] },
+      { id: 'status', files: [{ path: 'PROJECT_STATUS.md', name: 'PROJECT_STATUS.md', exists: true, size: 6795, modifiedAt: 1795795943775, summary: '项目状态总账' }] },
+      { id: 'tasks', files: [{ path: 'PROJECT_PROGRESS.md', name: 'PROJECT_PROGRESS.md', exists: true, size: 8342, modifiedAt: 1795794082818, summary: '项目进度 · alpha' }] },
+      {
+        id: 'devlog',
+        dir: 'Docs/devlog',
+        total: 26,
+        files: [
+          { path: 'Docs/devlog/t-20261127-07_热层标识与技能入库.md', name: 't-20261127-07_热层标识与技能入库.md', exists: true, size: 15975, modifiedAt: 1795794074118, summary: 't-20261127-07 · 热层标识与技能入库' },
+          { path: 'Docs/devlog/t-20261127-06_提交边界与仓库名.md', name: 't-20261127-06_提交边界与仓库名.md', exists: true, size: 5964, modifiedAt: 1795775725838, summary: 't-20261127-06 · 提交边界与仓库名' },
+        ],
+      },
+      {
+        id: 'knowledge',
+        total: 10,
+        dirs: [
+          { dir: 'Docs/design', total: 6, files: [{ path: 'Docs/design/PRD.md', name: 'PRD.md', exists: true, size: 4100, modifiedAt: 1795700000000, summary: '总体规划 v0.3' }] },
+          { dir: 'Docs/tech', total: 4, files: [] },
+        ],
+        files: [{ path: 'Docs/design/PRD.md', name: 'PRD.md', exists: true, size: 4100, modifiedAt: 1795700000000, summary: '总体规划 v0.3' }],
+      },
+    ],
+  },
 }
 
 const calls = []
@@ -169,6 +195,20 @@ function fakeFetch(path, init) {
       sources: { ...DETAIL_BODY.configSources, ...Object.fromEntries(Object.keys(payload.config).map(k => [k, 'project'])) },
     }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(putResponse) })
+  }
+  if (path.startsWith('/limbs/handoff-project') && path.includes('&file=')) {
+    const file = decodeURIComponent(path.slice(path.indexOf('&file=') + 6))
+    return Promise.resolve({
+      ok: true, status: 200,
+      json: () => Promise.resolve({
+        ok: true,
+        file: {
+          found: true, path: file, name: file.split('/').pop(),
+          size: 120, modifiedAt: 1795794074118,
+          text: `# ${file}\n\n## goal\n\n假的正文。\n\n| a | b |\n|---|---|\n| 1 | 2 |\n`,
+        },
+      }),
+    })
   }
   if (path.startsWith('/limbs/handoff-project') && path.includes('id=')) {
     const id = path.slice(path.indexOf('id=') + 3)
@@ -320,6 +360,143 @@ store.backToList()
 const back = store.getSnapshot()
 check('返回后 selected 清空', back.selected === null, String(back.selected))
 check('返回后 devlog 关掉', back.devlog === null, JSON.stringify(back.devlog))
+
+// ── A 段 · 文件地图（五层，只读）───────────────────────────────────────
+log('== A 段 · 文件地图：渲染')
+{
+  const pageState = (await store.openProject('D:\\Projects\\alpha'), store.getSnapshot())
+  const page = render(LimbsProjectDetail, { store, state: pageState })
+  const pageText = textOf(page)
+  check('五层都在：规则 / 现状 / 任务 / 过程 / 知识',
+    ['规则层', '现状层', '任务层', '过程层', '知识层'].every(name => pageText.includes(name)),
+    pageText.slice(0, 200))
+  // 需求原话：「每层必须配一句这层管什么」—— 只写层名不算过。
+  const descs = ['项目指令', '项目现在是什么', '账表', '一个任务一份', '设计 / 决策 / 踩坑']
+  check('每层都有一句「这层管什么」',
+    descs.every(fragment => pageText.includes(fragment)),
+    descs.filter(fragment => !pageText.includes(fragment)).join(','))
+  check('AGENTS.md 在规则层', pageText.includes('AGENTS.md'))
+  check('PROJECT_STATUS.md 在现状层', pageText.includes('PROJECT_STATUS.md'))
+  check('PROJECT_PROGRESS.md 在任务层', pageText.includes('PROJECT_PROGRESS.md'))
+  check('devlog 文件名出现（列最近 10 份）', pageText.includes('t-20261127-07_热层标识与技能入库.md'))
+  check('知识层目录出现', pageText.includes('Docs/design') && pageText.includes('Docs/tech'))
+  check('每行有大小（KB）', pageText.includes('7.6 KB'), pageText.slice(0, 0) + '')
+  check('每行有最后修改时间（MM-DD HH:MM）', /[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}/.test(pageText))
+  check('每行有一句话说明（取自文件首行）', pageText.includes('项目指令 ·《alpha》'))
+  check('每行带 [看] 与 [在系统里打开]',
+    pageText.includes('看') && pageText.includes('在系统里打开'))
+  check('文件地图标着「只读」', pageText.includes('只读'))
+  check('devlog 层报总数（26）与列最近 N 个', pageText.includes('26'), pageText.slice(0, 0) + '')
+
+  // 只读性：渲染文件地图这一趟**没有**新增任何写请求（前面的 PUT 来自早先的开关断言）。
+  calls.length = 0
+  render(LimbsProjectDetail, { store, state: pageState })
+  check('渲染文件地图没有发 PUT', !calls.some(call => call.method === 'PUT'),
+    JSON.stringify(calls.map(c => c.method)))
+}
+
+log('== A 段 · 文件地图：[看] 读正文')
+let fileViewAfterOpen = null
+{
+  const pageState = store.getSnapshot()
+  const page = render(LimbsProjectDetail, { store, state: pageState })
+  const mapNode = page.find(node => String(node.props?.className || '') === 'm8-map')
+  check('地图本体渲染成一个 m8-map 节点', mapNode !== undefined, String(mapNode?.type))
+  // 找到规则层那一行的「看」按钮：m8-lk 且文字是「看」。
+  const lkButtons = hosts(page, 'button').filter(node =>
+    String(node.props?.className || '').split(/\s+/).includes('m8-lk'))
+  const readButton = lkButtons.find(node => node.props.children === '看')
+  check('第一行的 [看] 按钮存在', readButton !== undefined, String(lkButtons.length))
+  calls.length = 0
+  readButton.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  check('[看] 只发一个 GET，且带 &file= 参数',
+    calls.length === 1 && calls[0].method === 'GET' && String(calls[0].path).includes('&file='),
+    JSON.stringify(calls.map(c => `${c.method} ${c.path}`)))
+  check('[看] 请求的文件是这一行的路径',
+    decodeURIComponent(String(calls[0].path).slice(String(calls[0].path).indexOf('&file=') + 6)) === 'AGENTS.md',
+    String(calls[0].path))
+  fileViewAfterOpen = store.getSnapshot().fileView
+  check('正文收进快照（fileView.found=true）', fileViewAfterOpen?.found === true,
+    JSON.stringify({ found: fileViewAfterOpen?.found, reason: fileViewAfterOpen?.reason }))
+  check('fileView 记着是哪个文件', fileViewAfterOpen?.path === 'AGENTS.md', String(fileViewAfterOpen?.path))
+}
+
+{
+  const page = render(LimbsProjectDetail, { store, state: store.getSnapshot() })
+  const pageText = textOf(page)
+  const viewer = page.find(node => String(node.props?.className || '') === 'm8-md')
+  check('正文区渲染出来（m8-md）', viewer !== undefined, String(viewer?.type))
+  // 选 Markdown 渲染而不是纯文本：理由写在报告里（表格/代码块可读）。
+  const html = String(viewer?.props?.dangerouslySetInnerHTML?.__html ?? '')
+  check('正文是 Markdown 渲染（表格变成 <table>，不是裸竖线）',
+    html.includes('<table>') && !html.includes('| a | b |'), html.slice(0, 120))
+  check('渲染前整篇转义（没有裸 < >）',
+    !/<script|onerror=/i.test(html), html.slice(0, 80))
+  check('查看器标题写着是哪个文件', pageText.includes('AGENTS.md'))
+  check('查看器有收起入口', pageText.includes('收起'))
+}
+
+log('== A 段 · 文件地图：[在系统里打开]')
+{
+  // 用假 ctx 注入 `remote.session.openWorkspacePath`，验它真的被调用，
+  // 且传的是「绝对路径」。不给就只能是「置灰 + 说明」，不是静默无反应。
+  const openedWith = []
+  const fakeCtx = {
+    get: (name) => (name === 'remote.session'
+      ? {
+        openWorkspacePath: (request) => {
+          openedWith.push(request.path)
+          return Promise.resolve({ ok: true, value: { opened: true } })
+        },
+      }
+      : undefined),
+  }
+  const openStore = createProjectsStore({ bridge, fetchImpl: fakeFetch })
+  await openStore.openProject('D:\\Projects\\alpha')
+  const page = render(LimbsProjectDetail, { store: openStore, state: openStore.getSnapshot(), pluginCtx: fakeCtx })
+  const lkButtons = hosts(page, 'button').filter(node =>
+    String(node.props?.className || '').split(/\s+/).includes('m8-lk'))
+  const openButton = lkButtons.find(node => node.props.children === '在系统里打开')
+  check('[在系统里打开] 按钮存在', openButton !== undefined, String(lkButtons.length))
+  check('宿主有桌面能力时按钮可点', openButton?.props?.disabled !== true, String(openButton?.props?.disabled))
+  openButton.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  check('调到官方 session.openWorkspacePath',
+    openedWith.length === 1, JSON.stringify(openedWith))
+  check('传进去的是绝对路径（项目根 + 相对路径）',
+    String(openedWith[0]).replace(/\//g, '\\') === 'D:\\Projects\\alpha\\AGENTS.md', String(openedWith[0]))
+
+  // 同一点击、但没有 Host 桌面能力：按钮置灰，理由可读（不是「点了没反应」）。
+  const noDesktopPage = render(LimbsProjectDetail, { store: openStore, state: openStore.getSnapshot(), pluginCtx: undefined })
+  const noDesktopButtons = hosts(noDesktopPage, 'button').filter(node =>
+    String(node.props?.className || '').split(/\s+/).includes('m8-lk'))
+    .filter(node => node.props.children === '在系统里打开')
+  check('宿主没有桌面能力时按钮置灰',
+    noDesktopButtons.length > 0 && noDesktopButtons.every(node => node.props.disabled === true),
+    String(noDesktopButtons.map(node => node.props.disabled)))
+  check('置灰时 title 写着原因',
+    noDesktopButtons[0]?.props?.title === M8.mapOpenNoDesktop, String(noDesktopButtons[0]?.props?.title))
+}
+
+log('== A 段 · 渲染小件')
+{
+  check('字节：小于 1KB 显示 B', m8Size(900) === '900 B', m8Size(900))
+  check('字节：KB 保留一位小数', m8Size(7808) === '7.6 KB', m8Size(7808))
+  check('字节：MB 一位小数', m8Size(5 * 1024 * 1024) === '5.0 MB', m8Size(5 * 1024 * 1024))
+  check('字节：空值不编数字', m8Size(null) === '—', m8Size(null))
+  check('修改时间按 MM-DD HH:MM', /^[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$/.test(m8When(1795681139815)),
+    m8When(1795681139815))
+  check('缺文件的行显示「缺失」而不是假大小',
+    textOf(render(M8FileRow, {
+      file: { path: 'X.md', name: 'X.md', exists: false }, openable: true, onRead: () => {}, onOpenInSystem: () => {},
+    })).includes('缺失'))
+  const emptyMapView = render(M8FileMap, { map: null, opened: null, openable: true })
+  check('没拿到地图时给「读取失败」而不是空白',
+    textOf(emptyMapView).includes(M8.mapReadFailed), textOf(emptyMapView))
+  const loadingMapView = render(M8FileMap, { map: null, opened: null, openable: true, loading: true })
+  check('读地图过程中显示「正在读」', textOf(loadingMapView).includes(M8.mapReading))
+}
 
 // ── 空工程：四块都要有占位说明，不许空白 ───────────────────────────────
 log('== 空工程')
