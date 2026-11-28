@@ -31,7 +31,10 @@ import {
   HANDOFF_CONFIG_ROUTE,
   HANDOFF_PROJECT_ROUTE,
   createHandoffConfigBridge,
+  isMapPath,
   readProjectDetail,
+  readProjectFile,
+  readProjectFileMap,
   readProjectSummary,
   renderHandoffYaml,
   resolveProjectPath,
@@ -632,6 +635,90 @@ try {
       { token: TOKEN },
     )
     check('引导路由只认 GET', put.status === 405, String(put.status))
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  log('== 10c. 文件地图（A 段）：五层 + 单文件只读 + 白名单')
+  // ═══════════════════════════════════════════════════════════════════════
+  {
+    const map = await readProjectFileMap(regProject)
+    const ids = map.layers.map(layer => layer.id)
+    check('五层都在（rules/status/tasks/devlog/knowledge）',
+      JSON.stringify(ids) === JSON.stringify(['rules', 'status', 'tasks', 'devlog', 'knowledge']),
+      JSON.stringify(ids))
+    const rules = map.layers.find(layer => layer.id === 'rules')?.files?.[0]
+    check('规则层报 AGENTS.md 的存在与大小',
+      rules !== undefined && rules.path === 'AGENTS.md' && rules.exists === false,
+      JSON.stringify(rules))
+    const status = map.layers.find(layer => layer.id === 'status')?.files?.[0]
+    check('现状层报 PROJECT_STATUS.md', status?.path === 'PROJECT_STATUS.md')
+    check('现状层首行被取成一句话',
+      typeof status?.summary === 'string' && status.summary === '二、实测状态快照',
+      JSON.stringify(status?.summary))
+    const devlog = map.layers.find(layer => layer.id === 'devlog')
+    check('过程层列 devlog 且报总数', devlog?.total === 2 && devlog.files.length === 2,
+      JSON.stringify({ total: devlog?.total, files: devlog?.files?.length }))
+    check('过程层给了目录名', devlog?.dir === 'Docs/devlog', String(devlog?.dir))
+    const knowledge = map.layers.find(layer => layer.id === 'knowledge')
+    check('知识层报两个目录', JSON.stringify(knowledge?.dirs?.map(dir => dir.dir))
+      === JSON.stringify(['Docs/design', 'Docs/tech']),
+      JSON.stringify(knowledge?.dirs?.map(dir => dir.dir)))
+
+    // 单文件只读：走得通 + 白名单之外的都拒
+    const agentsFile = await readProjectFile(regProject, 'PROJECT_PROGRESS.md')
+    check('读根文件成功', agentsFile.found === true && String(agentsFile.text).includes('任务账'),
+      JSON.stringify({ found: agentsFile.found, reason: agentsFile.reason }))
+    check('读出来的 size / modifiedAt 是磁盘事实',
+      typeof agentsFile.size === 'number' && agentsFile.size > 0
+      && typeof agentsFile.modifiedAt === 'number', JSON.stringify({ size: agentsFile.size }))
+    const designFile = await readProjectFile(regProject, 'Docs/devlog/t-20260101-01_测试项.md')
+    check('读 devlog 成功（不在地图最近 N 份里也能读）', designFile.found === true,
+      JSON.stringify(designFile.reason))
+    for (const [path, why] of [
+      ['relative.md', '相对地址'],
+      ['D:\\elsewhere.md', '盘符绝对路径'],
+      ['../outside.md', '.. 越界'],
+      ['Docs/DETAIL.md', '不在三类目录的 md'],
+      ['.dsh/handoff.yaml', '配置文件不是文档'],
+      ['Docs/design/notes.txt', '非 .md'],
+      ['Docs/devlog/notes.md', 'devlog 不是 t-id 命名'],
+    ]) {
+      const rejected = await readProjectFile(regProject, path)
+      check(`白名单拒绝：${why}（${path}）`, rejected.found === false
+        && typeof rejected.reason === 'string', String(rejected.reason))
+    }
+    check('isMapPath 认三类目录', isMapPath('AGENTS.md') && isMapPath('PROJECT_STATUS.md')
+      && isMapPath('PROJECT_PROGRESS.md') && isMapPath('Docs/design/PRD.md')
+      && isMapPath('Docs/tech/踩坑录.md') && isMapPath('Docs/devlog/t-20260101-01_x.md'))
+    check('isMapPath 拒别的东西', !isMapPath('lib/client.js') && !isMapPath('Docs/INDEX.md')
+      && !isMapPath('Docs/devlog/notes.md'))
+
+    // 接口层：`&file=` 走同一条窄接口，也要令牌
+    const viaHttp = await serveHandoffProject(
+      requestFor(HANDOFF_PROJECT_ROUTE + '?path=' + encodeURIComponent(regProject)
+        + '&file=' + encodeURIComponent('PROJECT_PROGRESS.md'), { token: TOKEN }),
+      { token: TOKEN, registry },
+    )
+    const viaBody = await viaHttp.json()
+    check('&file= 取正文 200', viaHttp.status === 200 && viaBody.file?.found === true,
+      String(viaHttp.status))
+    const viaNoToken = await serveHandoffProject(
+      requestFor(HANDOFF_PROJECT_ROUTE + '?path=' + encodeURIComponent(regProject)
+        + '&file=PROJECT_PROGRESS.md'),
+      { token: TOKEN, registry },
+    )
+    check('&file= 也要令牌', viaNoToken.status === 403, String(viaNoToken.status))
+    const detailResponse = await serveHandoffProject(
+      requestFor(HANDOFF_PROJECT_ROUTE + '?path=' + encodeURIComponent(regProject), { token: TOKEN }),
+      { token: TOKEN, registry },
+    )
+    const detailBody = await detailResponse.json()
+    check('详情响应里带 fileMap（二级页一次请求就够画五层）',
+      Array.isArray(detailBody.fileMap?.layers) && detailBody.fileMap.layers.length === 5,
+      JSON.stringify(detailBody.fileMap?.layers?.map(layer => layer.id)))
+    check('详情响应仍带原来的 detail 四块（没被 A 段挤掉）',
+      Array.isArray(detailBody.detail?.ledgerRows) && detailBody.detail.ledgerRows.length === 2,
+      String(detailBody.detail?.ledgerRows?.length))
   }
 
   // ═══════════════════════════════════════════════════════════════════════
