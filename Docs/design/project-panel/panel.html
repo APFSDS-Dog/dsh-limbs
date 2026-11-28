@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-limbs · 项目管理 · 单项目页（右侧窄栏）</title>
+<style>
+/* ============================================================
+   项目管理 · 单项目页 —— DSH 右侧栏（560px，可拖 400–800）
+   设计令牌与 lib/client.js 的 M8 同源：沿用 --dsw-alias-* 语义位，
+   只在深色语境下给出具体值。所有派生色用 oklch。
+   ============================================================ */
+:root{
+  --f-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --f-dp: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+
+  --bg:        oklch(0.176 0.007 255);
+  --bg-deep:   oklch(0.163 0.007 255);
+  --bg-raise:  oklch(0.205 0.007 255);
+
+  --line:      oklch(0.300 0.009 255);
+  --line-2:    oklch(0.255 0.008 255);
+  --line-3:    oklch(0.228 0.007 255);
+
+  --tx:        oklch(0.945 0.004 255);
+  --tx-2:      oklch(0.755 0.008 255);
+  --tx-3:      oklch(0.670 0.009 255);
+  --tx-4:      oklch(0.500 0.008 255);
+
+  --accent:    oklch(0.755 0.095 215);
+  --accent-hi: oklch(0.820 0.090 215);
+  --accent-ink:oklch(0.190 0.020 215);
+  --ok:        oklch(0.790 0.120 158);
+  --warn:      oklch(0.810 0.115 76);
+  --warn-dim:  oklch(0.640 0.090 76);
+  --danger:    oklch(0.700 0.150 25);
+
+  --stage:     oklch(0.135 0.006 255);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--stage);
+  color:var(--tx);
+  font-family:var(--f-ui);
+  font-size:13px;
+  line-height:20px;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible,[tabindex]:focus-visible,.lk:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:1px;
+  border-radius:4px;
+}
+.i{flex:0 0 auto;display:block}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ── 舞台 ─────────────────────────────────────────────────── */
+body{display:flex;align-items:flex-start;justify-content:flex-start;min-height:100vh}
+.stage{display:flex;align-items:stretch}
+.sheet{display:flex;flex-direction:column;gap:0;padding:0}
+
+/* ── 面板本体 ─────────────────────────────────────────────── */
+.panel{
+  position:relative;
+  width:560px;
+  height:892px;
+  display:flex;
+  flex-direction:column;
+  background:var(--bg);
+  border-left:1px solid oklch(0.115 0.006 255);
+  box-shadow:-24px 0 48px -24px rgba(0,0,0,.85);
+  container-type:inline-size;
+  overflow:hidden;
+  color-scheme:dark;
+}
+.panel--fit{height:auto}
+.panel--fit .map{flex:0 0 auto;overflow:visible}
+.panel--frame{border:1px solid var(--line-2);box-shadow:none}
+
+/* 可拖宽的边缘 */
+.splitter{position:absolute;left:0;top:0;bottom:0;width:7px;display:flex;align-items:center;justify-content:center;gap:2px;z-index:5;cursor:col-resize;opacity:0;transition:opacity 120ms ease}
+.panel:hover .splitter{opacity:1}
+.panel--frame .splitter{display:none}
+.splitter span{width:2px;height:2px;border-radius:50%;background:oklch(0.46 0.008 255);opacity:.55}
+.splitter:hover span{opacity:1;background:var(--accent)}
+
+/* ── ① 项目头 ─────────────────────────────────────────────── */
+.phead{padding:8px 14px 10px 16px;display:flex;flex-direction:column;gap:3px}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;height:22px}
+.back{display:inline-flex;align-items:center;gap:3px;color:var(--tx-3);font-size:10.5px;letter-spacing:.01em;padding:2px 4px 2px 0;border-radius:4px}
+.back:hover{color:var(--tx)}
+.ptools{display:flex;align-items:center;gap:2px}
+.managed{display:inline-flex;align-items:center;gap:4px;height:17px;padding:0 6px 0 5px;margin-right:2px;border:1px solid var(--line-2);border-radius:3px;color:var(--tx-2);font-size:9.5px;letter-spacing:.02em;white-space:nowrap}
+.managed i{width:4px;height:4px;border-radius:50%;background:var(--accent)}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:4px;color:var(--tx-3)}
+.ibtn:hover{background:oklch(1 0 0 / .07);color:var(--tx)}
+
+.ptitle{display:flex;align-items:center;gap:4px;min-width:0;margin-top:4px}
+.ptitle h1{font-family:var(--f-dp);font-size:17px;line-height:22px;font-weight:650;letter-spacing:-.01em;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;color:var(--tx-3)}
+.sw:hover{background:oklch(1 0 0 / .07);color:var(--tx)}
+
+.path{display:inline-flex;align-items:center;gap:5px;height:18px;color:var(--tx-3);font-family:var(--mono);font-size:10.5px;max-width:100%;min-width:0;border-radius:4px;padding-right:4px}
+.path:hover{color:var(--tx-2)}
+.path span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+.status{display:flex;align-items:center;gap:5px;margin:4px 0 0;font-size:11px;line-height:16px;color:var(--tx-2);white-space:nowrap;min-width:0}
+.status .b{color:var(--tx);font-weight:600;font-variant-numeric:tabular-nums}
+.status .sep{color:var(--tx-4);margin:0 1px}
+.status .check{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.status .check i{font-style:normal;font-family:var(--mono);font-size:9px;color:var(--tx-3);margin-left:1px;white-space:nowrap}
+.status .check--pass{color:var(--ok)}
+.status .check--pass .i{color:var(--ok)}
+.status .check--unknown{color:var(--tx-3)}
+.status .check--unknown .ring{display:block;width:6px;height:6px;border:1px solid var(--tx-4);border-radius:50%;flex:0 0 auto}
+.status .check--fail{color:var(--danger)}
+.status .sdot{width:4px;height:4px;border-radius:50%;background:var(--tx-4);margin-right:2px}
+@container (max-width:470px){
+  .status{white-space:normal;flex-wrap:wrap;row-gap:2px}
+}
+
+/* ── ② 文件地图 ───────────────────────────────────────────── */
+.map{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:oklch(0.36 0.008 255) transparent;border-top:1px solid var(--line-2)}
+.layer{
+  position:relative;
+  padding:0 14px 7px 16px;
+  box-shadow:inset 3px 0 0 var(--rail);
+  background:var(--band);
+}
+.layer + .layer{border-top:1px solid var(--line-3)}
+.l1{--band:oklch(0.234 0.008 255);--rail:oklch(0.780 0.022 215)}
+.l2{--band:oklch(0.214 0.008 255);--rail:oklch(0.600 0.014 240)}
+.l3{--band:oklch(0.206 0.008 255);--rail:oklch(0.470 0.011 240)}
+.l4{--band:oklch(0.194 0.007 255);--rail:oklch(0.360 0.010 240)}
+.l5{--band:oklch(0.184 0.006 255);--rail:oklch(0.280 0.008 240)}
+
+.lhead{display:flex;align-items:center;gap:8px;height:33px;min-width:0}
+.lidx{font-family:var(--mono);font-size:11px;color:var(--tx-3);flex:0 0 auto;letter-spacing:0}
+.lname{font-family:var(--f-dp);font-size:12.5px;font-weight:650;letter-spacing:.01em;color:var(--tx);flex:0 0 auto}
+.l1 .lname{font-size:13px}
+.ldesc{font-size:10.5px;line-height:14px;color:var(--tx-3);flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
+.lmeta{flex:0 0 auto;margin-left:auto;font-family:var(--mono);font-size:9.5px;letter-spacing:.01em;color:var(--tx-3);white-space:nowrap}
+.lmeta--chip{padding:0 5px;height:15px;line-height:14px;border:1px solid oklch(0.755 .095 215 / .32);border-radius:3px;color:var(--accent);font-size:9px;font-family:var(--f-ui);letter-spacing:.04em}
+@container (max-width:372px){
+  .ldesc{display:none}
+}
+
+/* 单文件行（①②③） */
+.frow{display:grid;grid-template-columns:minmax(0,1fr) 74px 40px 64px;align-items:center;gap:8px;height:39px;margin:0 -6px;padding:0 6px;border-radius:5px}
+.frow:hover{background:oklch(1 0 0 / .045)}
+.frow:hover .fname .mono{color:#fff}
+.fname{display:flex;align-items:center;gap:6px;min-width:0}
+.fname .mono{font-size:11.5px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fname .ftick{width:3px;height:3px;border-radius:50%;background:var(--rail);flex:0 0 auto;opacity:.95}
+.fsize{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-family:var(--mono);font-size:10px;color:var(--tx-2);font-variant-numeric:tabular-nums}
+.bar{position:relative;display:block;height:4px;border-radius:0.5px;background:oklch(1 0 0 / .16);flex:0 0 auto;overflow:hidden}
+.bar::after{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(100% * var(--v));background:oklch(0.86 0.006 240 / .88)}
+.fsize b{font-weight:400;color:var(--tx-2)}
+.fsize u{text-decoration:none;color:var(--tx-4);font-size:9px;margin-left:1px}
+.fdate{font-family:var(--mono);font-size:10px;color:var(--tx-3);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.fdate.is-new{color:var(--tx-2)}
+.fdate.is-new::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px oklch(0.755 .095 215 / .14);flex:0 0 auto}
+.fbtns{display:flex;justify-content:flex-end;gap:5px}
+.lk{font-size:10px;color:var(--tx-3);padding:4px 6px;border-radius:3px;white-space:nowrap;line-height:12px}
+.lk:hover{background:oklch(1 0 0 / .09);color:var(--tx)}
+.lk + .lk{color:var(--tx-2)}
+
+/* 过程层：密排流水 */
+.logs{display:flex;flex-direction:column;margin:0 -6px}
+.log{display:grid;grid-template-columns:86px minmax(0,1fr) 50px 32px 20px;align-items:center;gap:8px;height:22px;padding:0 6px;border-radius:3px;box-shadow:inset 0 1px 0 oklch(1 0 0 / .035)}
+.log:hover{background:oklch(1 0 0 / .05);box-shadow:none}
+.lid{font-family:var(--mono);font-size:9.5px;color:var(--tx-3);letter-spacing:-.01em;white-space:nowrap}
+.log:hover .lid{color:var(--tx-2)}
+.ltitle{font-size:11px;color:var(--tx-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log:hover .ltitle{color:var(--tx)}
+.lsz{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-family:var(--mono);font-size:9px;color:var(--tx-3);font-variant-numeric:tabular-nums}
+.lsz .bar{height:3px}
+.ldate{font-family:var(--mono);font-size:9px;color:var(--tx-3);text-align:right}
+.log .lk{justify-self:end;padding:2px 3px}
+.more{display:flex;align-items:center;gap:5px;height:26px;margin:2px -6px 0;padding:0 6px;border-radius:4px;color:var(--tx-2);font-size:10.5px}
+.more:hover{background:oklch(1 0 0 / .05);color:var(--tx)}
+.more .n{font-family:var(--mono);font-size:9.5px;color:var(--tx-3)}
+.more .i{color:var(--tx-4);margin-left:1px}
+
+/* 知识层：目录入口 */
+.docrow{display:flex;align-items:center;gap:8px;height:32px;margin:0 -6px;padding:0 6px;border-radius:5px;width:calc(100% + 12px);text-align:left}
+.docrow:hover{background:oklch(1 0 0 / .05)}
+.docrow .fico{color:var(--tx-3)}
+.docrow .dp{font-family:var(--mono);font-size:11.5px;color:var(--tx);white-space:nowrap}
+.docrow:hover .dp{color:#fff}
+.docrow .dmeta{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--tx-3);white-space:nowrap}
+.docrow .chev{color:var(--tx-4);margin-left:2px}
+
+/* ── ③ 动作区 ─────────────────────────────────────────────── */
+.acts{display:flex;flex-direction:column;gap:7px;padding:10px 14px 11px 16px;border-top:1px solid var(--line);background:var(--bg-deep)}
+.arow{display:flex;gap:7px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:32px;border-radius:6px;font-size:12.5px;font-weight:600;letter-spacing:.01em;
+  transition:background 120ms ease,border-color 120ms ease,color 120ms ease;
+}
+.btn--primary{flex:1 1 auto;background:var(--accent);color:var(--accent-ink);box-shadow:inset 0 1px 0 oklch(1 0 0 / .22)}
+.btn--primary:hover{background:var(--accent-hi)}
+.btn--primary:active{background:oklch(0.70 0.095 215)}
+.btn--secondary{flex:0 0 auto;min-width:98px;padding:0 16px;color:var(--tx);border:1px solid var(--line);background:oklch(1 0 0 / .012)}
+.btn--secondary:hover{background:oklch(1 0 0 / .06);border-color:oklch(0.380 0.010 255)}
+.btn--secondary:active{background:oklch(1 0 0 / .03)}
+.btn:disabled{background:oklch(1 0 0 / .025);color:oklch(0.548 0.008 255);border-color:oklch(1 0 0 / .075);box-shadow:none}
+.btn:disabled .i{color:var(--tx-4);opacity:.9}
+
+.hint{display:flex;align-items:flex-start;gap:5px;margin:0;font-size:10.5px;line-height:15px;color:var(--tx-3);min-width:0}
+.hint>span{min-width:0}
+.hint .i{margin-top:1.5px;color:var(--tx-4)}
+.hint code{font-family:var(--mono);font-size:9.5px;color:var(--tx-2);background:oklch(1 0 0 / .05);padding:0 3px;border-radius:2px}
+.hint b{font-weight:600;color:var(--tx-2)}
+
+.asec{display:flex;align-items:center;gap:2px;margin-top:1px}
+.tbtn{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 7px;border-radius:4px;font-size:11px;color:var(--tx-2);border:1px solid transparent}
+.tbtn .i{color:var(--tx-3)}
+.tbtn:hover{background:oklch(1 0 0 / .06);border-color:var(--line-3);color:var(--tx)}
+.tbtn:hover .i{color:var(--tx-2)}
+.tbtn:disabled{color:var(--tx-4);background:none;border-color:transparent}
+.tbtn:disabled .i{color:var(--tx-4)}
+.lastcheck{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--tx-4);white-space:nowrap}
+
+/* 动作区的状态条 */
+.state{display:flex;align-items:center;gap:6px;font-size:10.5px;line-height:15px;color:var(--warn);margin:-1px 0 1px}
+.state .i{color:var(--warn)}
+.state .pulse{width:5px;height:5px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px oklch(0.81 .115 76 / .14)}
+.state--warn{color:var(--tx-2)}
+.state--warn .i{color:var(--warn)}
+
+.acts--locked .arow,.acts--locked .asec,.acts--locked .hint{opacity:.92}
+.acts--locked .btn{color:oklch(0.56 0.008 255);border-color:oklch(0.235 0.007 255)}
+
+@container (min-width:640px){
+  .acts .arow{justify-content:flex-start}
+  .acts .arow .btn--primary{flex:0 0 auto;min-width:200px;padding:0 26px}
+}
+
+/* ── ④ 配置区 ─────────────────────────────────────────────── */
+.cfgbar{
+  display:flex;align-items:center;gap:7px;width:100%;height:36px;
+  padding:0 14px 0 16px;border-top:1px solid var(--line);background:var(--bg-deep);
+  color:var(--tx-2);font-size:11px;text-align:left;
+}
+.cfgbar:hover{background:oklch(0.185 0.007 255)}
+.cfgbar .i{color:var(--tx-3)}
+.cfgbar .nm{font-weight:600;color:var(--tx);letter-spacing:.01em}
+.cfgbar .src{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;color:var(--tx-3);border:1px solid var(--line-3);border-radius:3px;padding:0 5px;height:15px;line-height:14px;margin-left:2px}
+.cfgbar .src i{width:4px;height:4px;border-radius:50%;background:var(--accent)}
+.cfgbar .sum{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--tx-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfgbar .chev{color:var(--tx-4);margin-left:2px;transition:transform 140ms ease}
+.cfgbar[aria-expanded="true"] .chev{transform:rotate(180deg)}
+@container (max-width:386px){ .cfgbar .sum{display:none} }
+
+.cfg{padding:0 14px 12px 16px;background:var(--bg-deep);border-top:1px solid var(--line-3)}
+.hier{display:flex;align-items:center;gap:5px;height:32px;border-bottom:1px solid var(--line-3);font-size:10px;color:var(--tx-3)}
+.hier .i{color:var(--tx-4)}
+.hier .cur{color:var(--tx);font-weight:600}
+.hier .cnt{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--tx-4);white-space:nowrap}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid oklch(1 0 0 / .045)}
+.crow:last-of-type{border-bottom:0;padding-bottom:4px}
+.clabel{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx);line-height:16px}
+.chip{font-size:8.5px;line-height:13px;padding:0 4px;border-radius:2px;border:1px solid var(--line-3);color:var(--tx-3);letter-spacing:.02em;white-space:nowrap}
+.chip.is-own{border-color:oklch(0.755 .095 215 / .30);color:oklch(0.80 .08 215)}
+.chint{margin:2px 0 0;font-size:10px;line-height:14px;color:var(--tx-3)}
+.chint code{font-family:var(--mono);font-size:9.5px;color:var(--tx-2);white-space:nowrap}
+.cctl{display:flex;align-items:center;gap:6px;justify-self:end}
+.sw-state{font-family:var(--mono);font-size:9.5px;color:var(--tx-3);width:12px;text-align:left}
+
+/* switch */
+.switch{position:relative;width:32px;height:18px;border-radius:9px;background:oklch(0.285 0.008 255);transition:background 140ms ease;flex:0 0 auto}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:oklch(0.78 0.006 255);transition:transform 140ms ease,background 140ms ease}
+.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"]::after{transform:translateX(14px);background:var(--accent-ink)}
+.switch--warn[aria-checked="true"]{background:var(--warn)}
+.switch--warn[aria-checked="true"]::after{background:oklch(0.24 0.03 76)}
+.switch:hover{filter:brightness(1.1)}
+
+/* select / field */
+.sel{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 7px;border:1px solid var(--line);border-radius:4px;background:oklch(1 0 0 / .03);font-family:var(--mono);font-size:10.5px;color:var(--tx);min-width:58px;justify-content:space-between}
+.sel:hover{background:oklch(1 0 0 / .06);border-color:oklch(0.36 0.009 255)}
+.sel .i{color:var(--tx-3)}
+.field{display:flex;flex-direction:column;justify-content:center;gap:0;height:34px;padding:3px 7px;border:1px solid var(--line);border-radius:4px;background:oklch(1 0 0 / .03);text-align:left;min-width:132px}
+.field:hover{background:oklch(1 0 0 / .06);border-color:oklch(0.36 0.009 255)}
+.field .k{font-size:8.5px;line-height:11px;color:var(--tx-3);letter-spacing:.02em}
+.field .v{font-family:var(--mono);font-size:10px;line-height:14px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── 一级页 ───────────────────────────────────────────── */
+.projhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px 16px 10px}
+.projhead h1{font-family:var(--f-dp);font-size:17px;line-height:22px;font-weight:650;margin:0}
+.projsub{margin:3px 0 0;font-size:10px;line-height:14px;color:var(--tx-3)}
+.newbtn{flex:0 0 auto;height:29px;padding:0 11px;border-radius:6px;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:2px 16px 14px;align-content:start}
+@container (max-width:460px){.pgrid{grid-template-columns:minmax(0,1fr)}}
+@container (min-width:640px){.pgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.pcard{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid var(--line-2);border-radius:8px;background:oklch(0.205 0.007 255);text-align:left;transition:background 120ms ease,border-color 120ms ease}
+.pcard:hover{background:oklch(0.238 0.008 255);border-color:oklch(0.36 0.009 255)}
+.pc-name{font-family:var(--f-dp);font-size:14px;line-height:18px;font-weight:650;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-path{font-family:var(--mono);font-size:9.5px;line-height:13px;color:var(--tx-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-rule{height:1px;background:var(--line-3);margin:4px 0 2px}
+.pc-bottom{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.pc-stats{font-size:9.5px;line-height:14px;color:var(--tx-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-stats b{color:var(--tx-2);font-weight:600;font-variant-numeric:tabular-nums}
+.badge{flex:0 0 auto;font-size:8.5px;line-height:15px;padding:0 5px;border:1px solid var(--line-2);border-radius:3px;color:var(--tx-3)}
+.badge--on{color:var(--tx-2)}
+.badge--off{border-color:oklch(0.81 .115 76 / .35);color:var(--warn)}
+.pfoot{margin-top:auto;padding:9px 16px 11px;border-top:1px solid var(--line-3);display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:9px;color:var(--tx-4)}
+
+/* ── 空态 ─────────────────────────────────────────────── */
+.empty{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 26px;min-height:0}
+.eicon{color:var(--tx-4);margin-bottom:10px}
+.empty h2{font-family:var(--f-dp);font-size:15px;line-height:21px;font-weight:650;margin:0;color:var(--tx)}
+.empty .ep{margin:6px 0 0;font-size:10.5px;line-height:16px;color:var(--tx-3);max-width:330px}
+.empty code{font-family:var(--mono);font-size:9.5px;color:var(--tx-2);background:oklch(1 0 0 / .05);padding:0 3px;border-radius:2px}
+.empty .eacts{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:16px}
+.empty .ebtn{height:32px;padding:0 18px;border-radius:6px;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.empty .ebtn--line{color:var(--tx);border:1px solid var(--line);background:transparent}
+.empty .ebtn--line:hover{background:oklch(1 0 0 / .06);border-color:oklch(0.38 0.010 255)}
+.empty .elink{font-size:10.5px;color:var(--tx-2);padding:5px 8px;border-radius:4px}
+.empty .elink:hover{background:oklch(1 0 0 / .06);color:var(--tx)}
+.empty .efine{margin-top:12px;font-size:9px;line-height:14px;color:var(--tx-4);max-width:300px}
+
+/* 项目页里的账表空态 */
+.leblock{padding:12px 12px 11px;border:1px solid var(--line-3);border-radius:6px;background:oklch(1 0 0 / .018);margin:2px 0 4px}
+.le-t{margin:0;font-size:11.5px;line-height:16px;color:var(--tx-2)}
+.le-d{margin:3px 0 9px;font-size:10px;line-height:14px;color:var(--tx-3)}
+.le-btn{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:4px;font-size:10.5px;color:var(--tx-2);background:transparent}
+.le-btn:hover{background:oklch(1 0 0 / .06);border-color:oklch(0.36 0.009 255);color:var(--tx)}
+
+/* 非受管整页 */
+.managed--off{border-color:oklch(0.81 .115 76 / .35);color:var(--warn)}
+.managed--off i{background:var(--warn)}
+.sdot--warn{background:var(--warn);box-shadow:0 0 0 3px oklch(0.81 .115 76 / .12)}
+.mut{color:var(--tx-4)}
+
+/* ── 知识层目录 ───────────────────────────────────────── */
+.dochead{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--line-2)}
+.dochead .back{flex:0 0 auto}
+.dochead .dt{font-family:var(--mono);font-size:11.5px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dochead .dm{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--tx-3);white-space:nowrap}
+.doclist{display:flex;flex-direction:column;padding:4px 16px 2px}
+.drow{display:grid;grid-template-columns:minmax(0,1fr) 56px 34px 54px;align-items:center;gap:8px;height:30px;border-bottom:1px solid oklch(1 0 0 / .045)}
+.dname{font-family:var(--mono);font-size:10.5px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsize{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-family:var(--mono);font-size:9px;color:var(--tx-3)}
+.dsize .bar{width:18px;height:3px}
+.ddate{font-family:var(--mono);font-size:9px;color:var(--tx-3);text-align:right}
+.dacts{display:flex;justify-content:flex-end;gap:2px}
+.dfoot{padding:8px 16px 10px;font-family:var(--mono);font-size:9px;color:var(--tx-4)}
+
+/* ── 注释（仅局部放大图，不属于产品 UI） ─────────────────── */
+.note{margin:12px 14px 8px;font-size:9.5px;line-height:14px;color:var(--tx-3);letter-spacing:.02em;display:flex;gap:6px;align-items:baseline}
+.note b{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--tx-2);font-weight:600;border:1px solid var(--line-2);border-radius:3px;padding:0 4px;line-height:14px}
+.note span{color:var(--tx-3)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-chevron-left" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 7.6a5 5 0 1 1-1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13.2 2.4v3.4H9.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.2" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="12.8" cy="8" r="1.15"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.4 6.3 11.7 13 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.6" y="7" width="8.8" height="6.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.8 7V5.4a2.2 2.2 0 0 1 4.4 0V7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.7" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 7.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="5.1" r=".85" fill="currentColor"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.4 14 13H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 6.2v3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.4 12.4 8 5 12.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.6h4.1l1.3 1.7H14v5.4a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.7z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.4 5h11.2M2.4 11h11.2"/><circle cx="6" cy="5" r="1.4" fill="var(--bg-deep)"/><circle cx="10.4" cy="11" r="1.4" fill="var(--bg-deep)"/></g></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.4" y="5.4" width="7.2" height="7.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3.4 10.2V4.4a1 1 0 0 1 1-1h5.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+</defs></svg>
+<div id="root"></div>
+<script>
+const qs = new URLSearchParams(location.search)
+const view = qs.get('view') || 'main'
+
+const icon = (name, size = 12) =>
+  `<svg class="i" width="${size}" height="${size}" aria-hidden="true"><use href="#i-${name}"/></svg>`
+
+/* ── 数据：全部取自本仓库实际文件（2026-11-28 19:5x 实测） ────────── */
+const D = {
+  name: 'dsh-limbs',
+  path: 'D:\\Projects\\example-repo',
+  ledger: 27,
+  latest: 't-20261127-07',
+  check: { state: 'unknown', at: '11-27 23:41' },
+  devlogTotal: 26,
+  config: { inject: false, write: true, ledgerRecent: 10 },
+  files: {
+    rule:   { name: 'AGENTS.md',            kb: '7.6',  date: '11-26' },
+    status: { name: 'PROJECT_STATUS.md',    kb: '6.6',  date: '11-28', isNew: true },
+    task:   { name: 'PROJECT_PROGRESS.md',  kb: '8.1',  date: '11-27' }
+  },
+  logs: [
+    { id: 't-20261127-07', title: '热层标识与技能入库',   kb: 15.6, date: '11-27' },
+    { id: 't-20261127-01', title: '复盘置顶与落盘',       kb: 11.8, date: '11-27' },
+    { id: 't-20261127-02', title: '三桥静默失效修复',     kb: 7.8,  date: '11-27' },
+    { id: 't-20261127-06', title: '提交边界与仓库名',     kb: 5.8,  date: '11-27' },
+    { id: 't-20261127-03', title: '复盘落盘真机成立',     kb: 5.3,  date: '11-27' },
+    { id: 't-20261127-05', title: '复盘报告可读性',       kb: 5.4,  date: '11-27' },
+    { id: 't-20261127-04', title: '账行 next 清理',       kb: 4.1,  date: '11-27' },
+    { id: 't-20261126-05', title: '砍掉假控件与滑杆',     kb: 5.1,  date: '11-26' },
+    { id: 't-20261126-04', title: '对齐四处陈旧信息',     kb: 3.5,  date: '11-26' },
+    { id: 't-20261126-03', title: '模块七自检闸死锁',     kb: 5.5,  date: '11-26' }
+  ],
+  docs: [
+    { path: 'Docs/design/', count: 6, latest: '11-27' },
+    { path: 'Docs/tech/',   count: 4, latest: '11-27' }
+  ]
+}
+const v = kb => Math.max(0.07, Math.min(1, Number(kb) / 16)).toFixed(3)
+
+/* 自检只有三种状态：没记录 = 未跑过（灰），有记录 = 通过（绿）/ 失败（红）。
+   不允许在没记录时给绿勾 —— 那会诱导落地时"默认 pass"。 */
+const checkState = (state) => {
+  if (state === 'pass') return `<span class="check check--pass">${icon('check', 10)}自检通过<i>${D.check.at}</i></span>`
+  if (state === 'fail') return `<span class="check check--fail">${icon('x', 10)}自检失败<i>${D.check.at}</i></span>`
+  return `<span class="check check--unknown"><span class="ring"></span>自检未跑过</span>`
+}
+
+const head = (check = D.check.state, p = D) => `
+<header class="phead">
+  <div class="prow">
+    <button class="back" type="button">${icon('chevron-left', 10)} 项目管理</button>
+    <div class="ptools">
+      <span class="managed ${p.managed === false ? 'managed--off' : ''}"><i></i>${p.managed === false ? '非受管' : '受管'}</span>
+      <button class="ibtn" type="button" aria-label="刷新文件地图" title="重新读取磁盘">${icon('refresh', 13)}</button>
+      <button class="ibtn" type="button" aria-label="更多操作" title="更多">${icon('dots', 13)}</button>
+    </div>
+  </div>
+  <div class="ptitle">
+    <h1>${p.name}</h1>
+    <button class="sw" type="button" aria-label="切换项目" title="切换项目">${icon('chevron-down', 11)}</button>
+  </div>
+  <button class="path" type="button" title="${p.path}">${icon('folder', 11)}<span>${p.path}</span></button>
+  <p class="status">
+    ${p.statusText ? p.statusText : `<span class="sdot"></span>
+    <span>账表 <span class="b">${p.ledger}</span>${p.ledger === '—' ? '' : ' 条'}</span><span class="sep">·</span>
+    ${p.latest ? `<span>最近收尾 <span class="b mono" style="font-weight:500">${p.latest}</span></span>` : `<span class="mut">还没收尾</span>`}<span class="sep">·</span>
+    ${checkState(check)}`}
+  </p>
+</header>`
+
+const frow = (f, actions = true) => `
+<div class="frow">
+  <div class="fname"><span class="ftick"></span><span class="mono">${f.name}</span></div>
+  <span class="fsize"><span class="bar" style="--v:${v(f.kb)};width:28px"></span><b>${f.kb}</b><u>KB</u></span>
+  <span class="fdate ${f.isNew ? 'is-new' : ''}">${f.date}</span>
+  <span class="fbtns">${actions
+    ? `<button class="lk" type="button" title="在面板内预览">看</button><button class="lk" type="button" title="用系统默认程序打开">打开</button>`
+    : `<button class="lk" type="button" title="在面板内预览">看</button>`}</span>
+</div>`
+
+const logs = () => `
+<div class="logs" role="list">
+  ${D.logs.map(l => `
+  <div class="log" role="listitem">
+    <span class="lid">${l.id}</span>
+    <span class="ltitle" title="${l.id}_${l.title}.md">${l.title}</span>
+    <span class="lsz"><span class="bar" style="--v:${v(l.kb)};width:18px"></span>${l.kb}</span>
+    <span class="ldate">${l.date}</span>
+    <button class="lk" type="button" title="在面板内预览">看</button>
+  </div>`).join('')}
+</div>
+<button class="more" type="button">查看全部 <span class="n">${D.devlogTotal} 份</span>${icon('chevron-right', 11)}</button>`
+
+const ledgerEmpty = () => `
+<div class="leblock">
+  <p class="le-t">这个项目还没有任务账</p>
+  <p class="le-d">收尾一次才会产生第一行账。</p>
+  <button class="le-btn" type="button">拷模板初始化</button>
+</div>`
+
+const map = (opts = {}) => {
+  const ledger = opts.ledger ?? D.ledger
+  const empty = opts.emptyLedger === true
+  return `
+<section class="map" aria-label="文件地图：五层">
+  <div class="layer l1">
+    <div class="lhead">
+      <span class="lidx">①</span><span class="lname">规则层</span>
+      <span class="ldesc">项目指令，模型每次开工必读</span>
+      <span class="lmeta lmeta--chip">必读</span>
+    </div>
+    ${frow(D.files.rule)}
+  </div>
+  <div class="layer l2">
+    <div class="lhead">
+      <span class="lidx">②</span><span class="lname">现状层</span>
+      <span class="ldesc">项目现在是什么</span>
+      <span class="lmeta">核对 11-28</span>
+    </div>
+    ${frow(D.files.status)}
+  </div>
+  <div class="layer l3">
+    <div class="lhead">
+      <span class="lidx">③</span><span class="lname">任务层</span>
+      <span class="ldesc">做到哪一步</span>
+      <span class="lmeta">${ledger} 条 · 滑窗 10</span>
+    </div>
+    ${frow(D.files.task)}
+  </div>
+  <div class="layer l4">
+    <div class="lhead">
+      <span class="lidx">④</span><span class="lname">过程层</span>
+      <span class="ldesc">一个任务一份记录</span>
+      <span class="lmeta">${empty ? 0 : D.devlogTotal} 份 · 列最近 10</span>
+    </div>
+    ${empty ? ledgerEmpty() : logs()}
+  </div>
+  <div class="layer l5">
+    <div class="lhead">
+      <span class="lidx">⑤</span><span class="lname">知识层</span>
+      <span class="ldesc">设计 / 决策 / 踩坑</span>
+      <span class="lmeta">${D.docs.reduce((n, d) => n + d.count, 0)} 份 · 2 目录</span>
+    </div>
+    ${D.docs.map(d => `
+    <button class="docrow" type="button">
+      <span class="fico">${icon('folder', 12)}</span>
+      <span class="dp">${d.path}</span>
+      <span class="dmeta">${d.count} 份 · 最新 ${d.latest}</span>
+      <span class="chev">${icon('chevron-right', 11)}</span>
+    </button>`).join('')}
+  </div>
+</section>`
+}
+
+/* 动作区三种状态：idle / running / unmanaged */
+const acts = (state = 'idle', opts = {}) => {
+  if (state === 'running') return `
+<section class="acts" aria-label="动作区">
+  <div class="state"><span class="pulse"></span>Agent 正在跑任务 · 收尾已锁定</div>
+  <div class="arow">
+    <button class="btn btn--primary" type="button" disabled>${icon('lock', 11)}收尾</button>
+    <button class="btn btn--secondary" type="button" disabled>收尾并提交</button>
+  </div>
+  <p class="hint">${icon('info', 11)}<span>这一轮结束会自动解锁 —— 现在收尾会和正在写的账行打架</span></p>
+  <div class="asec">
+    <button class="tbtn" type="button">${icon('play', 10)}跑自检</button>
+    <button class="tbtn" type="button">${icon('folder', 10)}打开项目目录</button>
+  </div>
+</section>`
+
+  if (state === 'unmanaged') return `
+<section class="acts acts--locked" aria-label="动作区（非受管）">
+  <div class="state state--warn">${icon('alert', 11)}非受管 · 收尾没有落点</div>
+  <div class="arow">
+    <button class="btn btn--primary" type="button" disabled>${icon('lock', 11)}收尾</button>
+    <button class="btn btn--secondary" type="button" disabled>收尾并提交</button>
+  </div>
+  <p class="hint">${icon('info', 11)}<span>缺 <code>PROJECT_PROGRESS.md</code> 和 <code>.dsh/handoff.yaml</code>；建好任一份就解锁</span></p>
+  <div class="asec">
+    <button class="tbtn" type="button" disabled>${icon('play', 10)}跑自检</button>
+    <button class="tbtn" type="button" disabled>${icon('folder', 10)}打开项目目录</button>
+  </div>
+</section>`
+
+  return `
+<section class="acts" aria-label="动作区">
+  <div class="arow">
+    <button class="btn btn--primary" type="button">收尾</button>
+    <button class="btn btn--secondary" type="button">收尾并提交</button>
+  </div>
+  <p class="hint"><span>收尾＝算 id → 写 devlog → 追账行 → 跑自检；提交＝再加 commit（不 push）。都要本轮口令。</span></p>
+  <div class="asec">
+    <button class="tbtn" type="button">${icon('play', 10)}跑自检</button>
+    <button class="tbtn" type="button">${icon('folder', 10)}打开项目目录</button>
+    ${opts.lastCloseout === false ? '' : `<span class="lastcheck">上次收尾 ${D.check.at}</span>`}
+  </div>
+</section>`
+}
+
+/* ── 一级页（项目列表） ───────────────────────────────── */
+const PROJ = [
+  { name: 'dsh-limbs', path: 'D:\\Projects\\example-repo', ledger: 27, latest: '11-27', managed: true },
+  { name: 'SDH', path: 'D:\\workspace', ledger: 0, latest: null, managed: true },
+  { name: 'dsh-api-free-image', path: 'D:\\Projects\\example-other', ledger: 0, latest: null, managed: true }
+]
+
+const pcard = p => `
+<button class="pcard" type="button" title="${p.path}">
+  <span class="pc-name">${p.name}</span>
+  <span class="pc-path">${p.path}</span>
+  <span class="pc-rule"></span>
+  <span class="pc-bottom">
+    <span class="pc-stats">账表 <b>${p.ledger}</b> 条 · ${p.latest ? `最近收尾 <b>${p.latest}</b>` : '还没收尾'}</span>
+    <span class="badge ${p.managed ? 'badge--on' : 'badge--off'}">${p.managed ? '受管' : '非受管'}</span>
+  </span>
+</button>`
+
+const projectsPage = () => `
+<header class="projhead">
+  <div>
+    <h1>项目管理</h1>
+    <p class="projsub">${PROJ.length} 个工作区</p>
+  </div>
+  <button class="btn btn--primary newbtn" type="button">${icon('plus', 11)}新建项目</button>
+</header>
+<div class="pgrid">${PROJ.map(pcard).join('')}</div>
+<div class="pfoot"><span>按最近使用排序</span><span>来自工作区登记</span></div>`
+
+const emptyProjects = () => `
+<header class="projhead"><div><h1>项目管理</h1></div></header>
+<div class="empty">
+  <span class="eicon">${icon('folder', 24)}</span>
+  <h2>还没有任何工作区</h2>
+  <p class="ep">新建项目会拷贝模板、生成 <code>.dsh/handoff.yaml</code>，并跑一次自检。</p>
+  <div class="eacts">
+    <button class="btn btn--primary ebtn" type="button">${icon('plus', 12)}新建项目</button>
+    <button class="elink" type="button">打开已有目录</button>
+  </div>
+</div>`
+
+const emptyLedgerPage = () => panel(
+  head('unknown', { ...D, ledger: 0, latest: null }) +
+  map({ ledger: 0, emptyLedger: true }) +
+  acts('idle', { lastCloseout: false }) + cfgbar(),
+  'panel--fit'
+)
+
+const unmanagedPage = () => panel(
+  head('unknown', {
+    name: 'some-repo',
+    path: 'D:\\Projects\\some-repo',
+    managed: false,
+    statusText: '<span class="sdot sdot--warn"></span><span style="color:var(--tx-3)">没有任务账与收尾落点</span>'
+  }) +
+  `<div class="empty">
+    <span class="eicon" style="color:var(--warn)">${icon('alert', 22)}</span>
+    <h2>这不是受管项目</h2>
+    <p class="ep">缺 <code>PROJECT_PROGRESS.md</code> 和 <code>.dsh/handoff.yaml</code><br>补上任一份就能收尾。</p>
+    <div class="eacts">
+      <button class="btn btn--primary ebtn" type="button">一键初始化</button>
+      <button class="ebtn ebtn--line" type="button">手动选择文件</button>
+    </div>
+    <p class="efine">初始化只补缺失的文件，不覆盖已有内容；写入前先列清单。</p>
+  </div>`
+)
+
+/* ── 知识层目录（接口：各最近 12 份） ─────────────────── */
+const DOCS = {
+  design: {
+    title: 'Docs/design/', total: 6,
+    rows: [
+      ['MODULE7-HANDOFF.md', 19.9, '11-27'],
+      ['模块架构图.md', 5.7, '11-26'],
+      ['MODULE2.md', 8.6, '11-26'],
+      ['PRD.md', 17.9, '11-26'],
+      ['README.md', 2.4, '11-20'],
+      ['设计笔记-上下文治理.md', 4.8, '11-20']
+    ]
+  },
+  tech: {
+    title: 'Docs/tech/', total: 4,
+    rows: [
+      ['DETAIL.md', 3.1, '11-27'],
+      ['踩坑录.md', 16.4, '11-26'],
+      ['关键决策.md', 2.4, '11-20'],
+      ['机器环境档案.md', 1.5, '11-20']
+    ]
+  }
+}
+const dv = kb => Math.max(0.05, Math.min(1, Number(kb) / 20)).toFixed(3)
+
+const docsPanel = d => panel(`
+  <div class="dochead">
+    <button class="back" type="button">${icon('chevron-left', 10)} 文件地图</button>
+    <span class="dt">${d.title}</span>
+    <span class="dm">${d.total} 份 · 上限 12</span>
+  </div>
+  <div class="doclist">
+    ${d.rows.map(r => `
+    <div class="drow">
+      <span class="dname">${r[0]}</span>
+      <span class="dsize"><span class="bar" style="--v:${dv(r[1])};width:18px"></span>${Number(r[1]).toFixed(1)}</span>
+      <span class="ddate">${r[2]}</span>
+      <span class="dacts"><button class="lk" type="button">看</button><button class="lk" type="button">打开</button></span>
+    </div>`).join('')}
+  </div>
+  <p class="dfoot">按 mtime 倒序 · 只列最近 12 份</p>
+`, 'panel--fit panel--frame')
+
+const cfgbar = () => `
+<button class="cfgbar" type="button" aria-expanded="false" aria-controls="cfg">
+  ${icon('sliders', 12)}<span class="nm">配置</span>
+  <span class="src"><i></i>项目覆盖 2 项</span>
+  <span class="sum">热注入 关 · 真写 开 · 滑窗 10</span>
+  <span class="chev">${icon('chevron-down', 11)}</span>
+</button>`
+
+const sw = (on, warn, label) => `
+<button class="switch ${warn ? 'switch--warn' : ''}" type="button" role="switch" aria-checked="${on}" aria-label="${label}"></button>
+<span class="sw-state">${on ? '开' : '关'}</span>`
+
+const cfgopen = () => `
+<section class="cfg" id="cfg" aria-label="配置区（项目覆盖）">
+  <div class="hier">
+    <span>全局默认</span>${icon('chevron-right', 9)}<span class="cur">项目覆盖</span>
+    <span class="cnt">覆盖 2 · 继承 2</span>
+  </div>
+  <div class="crow">
+    <div>
+      <div class="clabel">热注入 <span class="chip is-own">项目覆盖</span></div>
+      <p class="chint">开工时把项目规则注入上下文。关掉后模型看不到 AGENTS.md，只能手动读。</p>
+    </div>
+    <div class="cctl">${sw(false, false, '热注入')}</div>
+  </div>
+  <div class="crow">
+    <div>
+      <div class="clabel">真写 <span class="chip is-own">项目覆盖</span></div>
+      <p class="chint">开着才会真的写 devlog 与账行；关掉则「收尾」禁用，只能去 ⋯ 里预览。</p>
+    </div>
+    <div class="cctl">${sw(true, true, '真写')}</div>
+  </div>
+  <div class="crow">
+    <div>
+      <div class="clabel">账表滑窗 <span class="chip">继承默认</span></div>
+      <p class="chint">项目页只载入最近 N 条任务行。调大看得更全，首次载入更慢。</p>
+    </div>
+    <div class="cctl">
+      <button class="sel" type="button" aria-label="账表滑窗">10 ${icon('chevron-down', 9)}</button>
+    </div>
+  </div>
+  <div class="crow">
+    <div>
+      <div class="clabel">自检命令 <span class="chip">自动</span></div>
+      <p class="chint">收尾后自动跑这一条。留空 = 自动探测 <code>check-docs.ps1</code>。</p>
+    </div>
+    <div class="cctl">
+      <button class="field" type="button" title="点击修改">
+        <span class="k">自动探测</span>
+        <span class="v">check-docs.ps1</span>
+      </button>
+    </div>
+  </div>
+</section>`
+
+const panel = (inner, extra = '') => `
+<aside class="panel ${extra}" role="region" aria-label="项目管理 · 单项目页">
+  <div class="splitter" aria-hidden="true"><span></span><span></span><span></span></div>
+  ${inner}
+</aside>`
+
+let html = ''
+if (view === 'main') {
+  html = `<div class="stage">${panel(head() + map() + acts('idle') + cfgbar())}</div>`
+} else if (view === 'projects') {
+  html = `<div class="stage">${panel(projectsPage())}</div>`
+} else if (view === 'empty1') {
+  html = `<div class="stage">${panel(emptyProjects())}</div>`
+} else if (view === 'empty2') {
+  html = `<div class="stage">${emptyLedgerPage()}</div>`
+} else if (view === 'empty3') {
+  html = `<div class="stage">${unmanagedPage()}</div>`
+} else if (view === 'docs') {
+  html = `<div class="sheet" style="zoom:1.55">
+    <p class="note"><b>FIG 05</b><span>知识层 · Docs/design/ 6 份（接口上限 12）</span></p>
+    ${docsPanel(DOCS.design)}
+    <p class="note" style="margin-top:18px"><b>FIG 06</b><span>知识层 · Docs/tech/ 4 份（接口上限 12）</span></p>
+    ${docsPanel(DOCS.tech)}
+  </div>`
+} else if (view === 'map') {
+  html = `<div class="sheet" style="zoom:1.55">
+    <p class="note"><b>FIG 02</b><span>文件地图 · 五层（560 px 面板实测，1.55×）</span></p>
+    ${panel(map(), 'panel--fit panel--frame')}
+  </div>`
+} else if (view === 'status') {
+  html = `<div class="sheet" style="zoom:1.55">
+    <p class="note"><b>STATE E</b><span>无 lastCheck · 灰「未跑过」：不给勾、不给时间</span></p>
+    ${panel(head('unknown'), 'panel--fit panel--frame')}
+    <p class="note" style="margin-top:18px"><b>STATE F</b><span>有 lastCheck · 绿勾 + 时间（时间来自记录，不是文件 mtime）</span></p>
+    ${panel(head('pass'), 'panel--fit panel--frame')}
+  </div>`
+} else if (view === 'actions') {
+  html = `<div class="sheet" style="zoom:1.55">
+    <p class="note"><b>STATE A</b><span>空闲 · 主操作＝收尾（日常），提交降为次级</span></p>
+    ${panel(acts('idle'), 'panel--fit panel--frame')}
+    <p class="note" style="margin-top:18px"><b>STATE B</b><span>Agent 正在跑任务 · 前两个禁用，锁图标 + 原因句</span></p>
+    ${panel(acts('running'), 'panel--fit panel--frame')}
+    <p class="note" style="margin-top:18px"><b>STATE C</b><span>非受管目录 · 整块置灰 + 一句原因</span></p>
+    ${panel(acts('unmanaged'), 'panel--fit panel--frame')}
+  </div>`
+} else if (view === 'config') {
+  html = `<div class="sheet" style="zoom:1.55">
+    <p class="note"><b>FIG 04</b><span>配置区 · 展开态（默认收起；层级 全局默认 › 项目覆盖）</span></p>
+    ${panel(cfgbar().replace('aria-expanded="false"', 'aria-expanded="true"') + cfgopen(), 'panel--fit panel--frame')}
+  </div>`
+}
+document.getElementById('root').innerHTML = html
+if (qs.get('w')) { document.querySelectorAll('.panel').forEach(el => { el.style.width = qs.get('w') + 'px' }) }
+
+/* 交互：配置展开 / 收起（截图之外的可用性验证） */
+const bar = document.querySelector('.cfgbar')
+if (bar) {
+  bar.addEventListener('click', () => {
+    const p = bar.closest('.panel')
+    const open = bar.getAttribute('aria-expanded') === 'true'
+    bar.setAttribute('aria-expanded', String(!open))
+    if (open) {
+      p.querySelector('.cfg')?.remove()
+    } else {
+      const tmp = document.createElement('div')
+      tmp.innerHTML = cfgopen()
+      p.appendChild(tmp.firstElementChild)
+    }
+  })
+}
+</script>
+</body>
+</html>
