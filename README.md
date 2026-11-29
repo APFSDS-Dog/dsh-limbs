@@ -298,14 +298,29 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\ui-shell-test.mjs             # 模块三 UI 回归
 & '<DSH 可执行文件>' .dev\handoff-test.mjs              # 模块七（含打印拼装文本与 dry-run 报告、令牌五条）
 & '<DSH 可执行文件>' .dev\handoff-config-test.mjs       # 模块八段 1：inject 开关 + 配置接口
-& '<DSH 可执行文件>' .dev\projects-ui-test.mjs          # 模块八段 2：左栏入口 + 一级页
+& '<DSH 可执行文件>' .dev\projects-ui-test.mjs          # 模块八段 2：右栏 tab + 一级页
 & '<DSH 可执行文件>' .dev\host-bridge-test.mjs        # Host 三桥挂载（webServer 迟到 / 缺席 / 重复）
-& '<DSH 可执行文件>' .dev\projects-detail-test.mjs      # 模块八段 3：二级页
+& '<DSH 可执行文件>' .dev\projects-detail-test.mjs      # 模块八段 3：二级页 + 收尾 session 传递
+& '<DSH 可执行文件>' .dev\projects-design-test.mjs      # 模块八：设计稿文案逐条比对 + 收尾表单
+& '<DSH 可执行文件>' .dev\closeout-test.mjs             # 模块八收尾：四道闸 / 账本日期 / sessionId 不是授权
+& '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
 & '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：6 个 proj-* 技能的 frontmatter / rank / 打包白名单
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 
 > 条数以每套脚本自己的输出为准（`passed, 0 failed`），**不在文档里写死** —— 加了断言就会过期。
+
+**验收收尾链路要打临时靶子，别用真账本**（2026-11-29 的教训：拿真仓库当真靶子，
+验完账本里多了一条空壳账行）：
+
+```pwsh
+& '<DSH 可执行文件>' tools\accept-closeout.mjs            # 造临时受管项目 → 跑完整收尾 → 摊结果 → 删掉
+& '<DSH 可执行文件>' tools\accept-closeout.mjs --keep      # 留着临时目录自己看
+$p = pwsh -File tools\temp-managed-project.ps1           # 只造靶子（自己驱动时用）
+```
+
+`accept-closeout.mjs` 最后有一段「真账本一个字没动」的对照断言：跑之前读快照，
+跑完再读一次比对，连 `git status --porcelain` 也要一致。**没有这段，就只是"看起来没动"。**
 
 真机复查（**只读**、重启 DSH 后跑）：
 
