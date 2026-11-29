@@ -354,10 +354,14 @@ check('settings order sits between plugins and agent-presets', settings?.options
 check('settings label is a thunk (follows locale)', typeof settings?.options.label === 'function')
 check('settings label text', settings?.options.label?.() === 'Limbs 配置', String(settings?.options.label?.()))
 
-check('exactly one tab type registered', tabTypes.length === 1, JSON.stringify(tabTypes))
-check('tab type is extension band', tabTypes[0]?.priority === 'extension')
-check('tab type is a page type (no patterns)', tabTypes[0]?.patterns === undefined)
-check('tab type id', tabTypes[0]?.id === 'dsh-limbs')
+// 第 2 段起右栏有两个 tab（模块三的复盘 + 模块八的项目），各自一条定义。
+// 这里仍然只关心**复盘**那一条：把它挑出来再断言，不放松对它的要求。
+const reviewType = tabTypes.find((definition) => definition.id === 'dsh-limbs')
+check('复盘 tab 类型恰好注册一次', tabTypes.filter((definition) => definition.id === 'dsh-limbs').length === 1,
+  JSON.stringify(tabTypes.map((definition) => definition.id)))
+check('tab type is extension band', reviewType?.priority === 'extension')
+check('tab type is a page type (no patterns)', reviewType?.patterns === undefined)
+check('tab type id', reviewType?.id === 'dsh-limbs')
 check('tab type kind', tabTypes[0]?.kind === 'limbs-review')
 check('tab type carries one guide entry', Array.isArray(tabTypes[0]?.guide) && tabTypes[0].guide.length === 1)
 check('guide entry has a description thunk', typeof tabTypes[0]?.guide?.[0]?.description === 'function')

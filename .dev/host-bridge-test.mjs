@@ -32,6 +32,7 @@ import { apply } from '../lib/host.js'
 import { HOST_BRIDGES, HOST_STATUS_VERSION, hostStatusFile } from '../lib/host-status.js'
 import { REVIEW_BRIDGE_ROUTE, REVIEW_ROUTE } from '../lib/review-store.js'
 import { HANDOFF_BRIDGE_ROUTE, HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE } from '../lib/handoff-config.js'
+import { HANDOFF_CLOSEOUT_ROUTE } from '../lib/handoff-closeout.js'
 import { MODEL_SETTINGS_ROUTE } from '../lib/host.js'
 
 let passed = 0
@@ -46,8 +47,10 @@ function check(name, condition, detail = '') {
   }
 }
 
+// 七条：模块二 1 + 模块三 2 + 模块八 4（配置 / 项目详情 / 令牌引导 / 收尾动作）。
+// 收尾动作是第 2 段新增的独立路由；它并进 handoff 这个桥位，不新增桥（三桥仍是三桥）。
 const EXPECTED_ROUTES = [REVIEW_ROUTE, REVIEW_BRIDGE_ROUTE, MODEL_SETTINGS_ROUTE,
-  HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE]
+  HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE, HANDOFF_CLOSEOUT_ROUTE]
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-limbs-bridge-'))
 
@@ -199,7 +202,7 @@ const recorder = createHostStatusRecorder(earlyCtx, { file: join(home, 'probe-st
 recorder.setWebServer('active')
 recorder.record('review', { status: 'mounted', routes: [REVIEW_ROUTE, REVIEW_BRIDGE_ROUTE] })
 recorder.record('modelSettings', { status: 'mounted', routes: [MODEL_SETTINGS_ROUTE] })
-recorder.record('handoff', { status: 'mounted', routes: [HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE] })
+recorder.record('handoff', { status: 'mounted', routes: [HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE, HANDOFF_CLOSEOUT_ROUTE] })
 const snap = recorder.snapshot()
 check('版本字段正确', snap.version === HOST_STATUS_VERSION)
 check('webServer 记成 active', snap.webServer === 'active', String(snap.webServer))
@@ -213,6 +216,12 @@ check('记下了真实路由名',
   && snap.bridges.modelSettings.routes.includes(MODEL_SETTINGS_ROUTE)
   && snap.bridges.handoff.routes.includes(HANDOFF_CONFIG_ROUTE),
   JSON.stringify(snap.bridges))
+// 第 2 段：handoff 桥位现在带四条（含收尾动作那条）——
+// 曾经的坑是「record 之后才 push」，诊断里永远少一条，排查会误判成没挂上。
+check('诊断里的 handoff 桥位带上了收尾路由（四条）',
+  snap.bridges.handoff.routes.length === 4
+  && snap.bridges.handoff.routes.includes(HANDOFF_CLOSEOUT_ROUTE),
+  JSON.stringify(snap.bridges.handoff.routes))
 await recorder.flush()
 const probe = await readFile(join(home, 'probe-status.json'), 'utf8').catch(() => '')
 check('显式给 file 时真的落盘了', probe.includes('"version"'), probe.slice(0, 120))

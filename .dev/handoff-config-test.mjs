@@ -29,6 +29,7 @@ import {
   HANDOFF_BRIDGE_GLOBAL,
   HANDOFF_CONFIG_KEYS,
   HANDOFF_CONFIG_ROUTE,
+  HANDOFF_CLOSEOUT_ROUTE,
   HANDOFF_PROJECT_ROUTE,
   createHandoffConfigBridge,
   isMapPath,
@@ -612,11 +613,13 @@ try {
     const body = await ok.json()
     check('同源 GET 换到令牌', ok.status === 200 && body.token === TOKEN,
       JSON.stringify({ status: ok.status, hasToken: typeof body.token === 'string' }))
-    check('引导只回令牌与两条路由名，不带项目数据',
+    check('引导只回令牌与路由名，不带项目数据',
       JSON.stringify(Object.keys(body).sort())
-        === JSON.stringify(['configPath', 'ok', 'projectPath', 'token']), JSON.stringify(Object.keys(body)))
-    check('引导回的路径就是两条数据接口',
-      body.configPath === HANDOFF_CONFIG_ROUTE && body.projectPath === HANDOFF_PROJECT_ROUTE)
+        === JSON.stringify(['closeoutPath', 'configPath', 'ok', 'projectPath', 'token']),
+      JSON.stringify(Object.keys(body)))
+    check('引导回的路径就是三条接口',
+      body.configPath === HANDOFF_CONFIG_ROUTE && body.projectPath === HANDOFF_PROJECT_ROUTE
+      && body.closeoutPath === HANDOFF_CLOSEOUT_ROUTE, JSON.stringify(body))
 
     const cross = await serveHandoffBridge(
       requestFor(HANDOFF_BRIDGE_ROUTE, { origin: 'http://evil.example' }),
