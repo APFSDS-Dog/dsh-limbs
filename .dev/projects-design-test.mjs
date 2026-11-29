@@ -586,6 +586,81 @@ log('== 一级页')
     globalThis.localStorage.getItem(T.M8_LAST_USED_KEY))
 }
 
+// ── 11b. 收尾表单（分级：标题 + 结论必填，四段可选）─────────────────────
+//  这一节守的是 2026-11-29 那次「空壳账行」的教训：界面收尾不许产出「（待填）」。
+log('== 收尾表单')
+{
+  // ① 纯逻辑面：m8CloseoutEntry
+  const made = T.m8CloseoutEntry({ title: '模块八 收尾', conclusion: '链路打通' })
+  check('标题 + 结论 → 成一条 entry', made.ok === true && made.entry.title === '模块八 收尾',
+    JSON.stringify(made.error))
+  check('没填 next 时补 —', made.entry.next === '—', String(made.entry.next))
+  check('没填 status 时补 done', made.entry.status === 'done', String(made.entry.status))
+  check('四段全空 → 四段都写「本份由界面收尾生成，正文未填。」',
+    Object.values(made.entry.sections).every((text) => text === T.M8.formSectionsPlaceholder),
+    JSON.stringify(made.entry.sections))
+  check('四段全空时**绝不**出现「（待填）」',
+    !JSON.stringify(made.entry).includes('（待填）'), JSON.stringify(made.entry.sections))
+
+  const partial = T.m8CloseoutEntry({
+    title: '模块八', conclusion: '只填一段', goal: '走通链路',
+  })
+  check('只填一段时，那段原样保留', partial.entry.sections.goal === '走通链路',
+    JSON.stringify(partial.entry.sections))
+  check('其余空段写「（未填）」（看得出有人填过）',
+    partial.entry.sections.confirmed_facts === T.M8.formEmptySections
+    && partial.entry.sections.excluded_paths === T.M8.formEmptySections
+    && partial.entry.sections.todos === T.M8.formEmptySections,
+    JSON.stringify(partial.entry.sections))
+
+  check('缺标题 → 拒', T.m8CloseoutEntry({ conclusion: 'x' }).ok === false)
+  check('缺结论 → 拒', T.m8CloseoutEntry({ title: 'x' }).ok === false)
+  check('标题超 15 字 → 拒（与 validateLedgerEntry 同一口径）',
+    T.m8CloseoutEntry({ title: '一'.repeat(16), conclusion: 'x' }).ok === false)
+  check('结论超 20 字 → 拒', T.m8CloseoutEntry({ title: 'x', conclusion: '一'.repeat(21) }).ok === false)
+  check('15 字标题 + 20 字结论刚好过（边界不误杀）',
+    T.m8CloseoutEntry({ title: '一'.repeat(15), conclusion: '二'.repeat(20) }).ok === true)
+  check('标题前后空白被去掉', T.m8CloseoutEntry({ title: '  模块八  ', conclusion: ' x ' }).entry.title === '模块八')
+  check('status 乱填不在这里偷偷改（交给 validateLedgerEntry 拒）',
+    T.m8CloseoutEntry({ title: 'x', conclusion: 'y', status: 'whatever' }).entry.status === 'whatever')
+
+  // ② 渲染面：表单长什么样
+  const got = []
+  const formView = render(T.M8CloseoutForm, {
+    busy: false,
+    onCancel: () => got.push('cancel'),
+    onSubmit: (entry, commit) => got.push({ entry, commit }),
+  })
+  const formText = textOf(formView)
+  check('表单顶部有那句小字（要完整四段去对话里说口令）',
+    formText.includes('要完整四段，请在对话里说「任务收尾」让 agent 写'), formText.slice(0, 200))
+  check('表单标题「收尾 · 填这一次的任务」', formText.includes('收尾 · 填这一次的任务'))
+  check('标题与结论的必填提示都在',
+    formText.includes('必填 · ≤ 15 字') && formText.includes('必填 · ≤ 20 字'))
+  check('四段提示里明说不写「（待填）」', formText.includes('不写「（待填）」'))
+  check('有 6 个输入（2 单行 + 4 多行）',
+    hosts(formView, 'input').length === 2 && hosts(formView, 'textarea').length === 4,
+    `input=${hosts(formView, 'input').length} textarea=${hosts(formView, 'textarea').length}`)
+  check('三个按钮：收尾 / 收尾并提交 / 取消',
+    formText.includes('收尾') && formText.includes('收尾并提交') && formText.includes('取消'))
+
+  // ③ 空表单点提交 → 报错，不 onSubmit
+  //    ⚠️ 这个微型 React 的 state 以**组件函数**为键（与真 React 的挂载实例不同），
+  //    所以「点了之后再渲染一次」看到的就是点完的状态 —— 正好用来断言。
+  const submitted = []
+  const emptySubmit = render(T.M8CloseoutForm, {
+    busy: false, onCancel: noop, onSubmit: (entry, commit) => submitted.push({ entry, commit }),
+  })
+  const firstButton = emptySubmit.filter((node) => node.type === 'button')[0]
+  firstButton.props.onClick()
+  const afterEmpty = render(T.M8CloseoutForm, {
+    busy: false, onCancel: noop, onSubmit: (entry, commit) => submitted.push({ entry, commit }),
+  })
+  check('空表单点「收尾」→ 不提交', submitted.length === 0, JSON.stringify(submitted))
+  check('空表单点「收尾」→ 出必填提示',
+    textOf(afterEmpty).includes('标题和结论都得填'), textOf(afterEmpty).slice(-160))
+}
+
 // ── 12. 不回归：别的模块的注册面没动 ──────────────────────────────────
 log('== 不回归')
 {
