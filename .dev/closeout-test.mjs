@@ -15,13 +15,22 @@
  *   $env:ELECTRON_RUN_AS_NODE='1'
  *   & '<dsh-install-dir>\DeepSeek Harness.exe' .dev\closeout-test.mjs
  */
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { issueHandoffToken, peekHandoffToken, readHandoffConfig } from '../lib/handoff.js'
 import { previewCloseoutFiles } from '../lib/handoff-config.js'
 import { preflightCloseout, runCloseout, runCloseoutAndCommit } from '../lib/handoff-actions.js'
+
+/** 目录读不了就当空（测试里用来断言「没写进去」）。 */
+async function readdirSafe(dir) {
+  try {
+    return await readdir(dir)
+  } catch {
+    return []
+  }
+}
 
 let passed = 0
 let failed = 0
@@ -66,6 +75,8 @@ async function makeProject(options = {}) {
   await writeFile(join(dir, 'PROJECT_PROGRESS.md'), [
     '# 项目进度 · 假项目',
     '',
+    '> 最后更新：2026-01-01',
+    '',
     '## 二、任务账',
     '',
     '| id | 标题 | 状态 | 结论 | 存档 | next |',
@@ -96,6 +107,12 @@ const ENTRY = {
     excluded_paths: '不碰真仓库',
     todos: '无',
   },
+}
+
+/** 与模块七内部同一口径的 `YYYY-MM-DD`（本地时区）。 */
+function isoOf(date) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 try {
@@ -171,6 +188,13 @@ try {
     check('账行真的进账表', progress.includes(result.id), progress.slice(-200))
     check('账行六列齐全（含存档列 = id）',
       new RegExp('\\| `' + result.id + '` \\| 收尾测试 \\| `done` \\|').test(progress), progress.slice(-200))
+    // 第 1 条补丁：账本头的「最后更新」必须跟着改成当天（在自检之前），
+    // 否则收尾「先写后提交」会让 date_guard 在提交后必红（16/17）。
+    check('账本头「最后更新」改成当天',
+      progress.includes('> 最后更新：' + isoOf(now)), progress.split('\n').slice(0, 6).join(' | '))
+    check('返回里报了日期同步结果',
+      result.progressDate?.changed === true && result.progressDate?.today === isoOf(now),
+      JSON.stringify(result.progressDate))
     const devlog = await readFile(join(project, 'Docs', 'devlog',
       result.devlogPath.split(/[\\/]/).pop()), 'utf8')
     check('devlog 真的落盘', devlog.includes(result.id) && devlog.includes('收尾测试'))
@@ -249,6 +273,105 @@ try {
     check('模块七读到的自检命令就是项目里配的那条',
       typeof cfg.config.checkCommand === 'string' && cfg.config.checkCommand !== '',
       String(cfg.config.checkCommand))
+  }
+
+  // ── 9. 桥接给页面 sessionId（第 2 条补丁）────────────────────────────
+  log('== 9. 桥接给页面 sessionId')
+  {
+    const { serveHandoffBridge, resolveBridgeSessionId } = await import('../lib/handoff-config.js')
+    const req = (query = '') => new Request('http://127.0.0.1:63751/limbs/handoff-bridge' + query,
+      { method: 'GET', headers: new Headers() })
+    // ① Host 有 live 会话列表：只认列表里真有的 id
+    const liveCtx = {
+      get(name) {
+        if (name === 'sessions') return { list: () => [{ id: 'session-live-1' }, { id: 'session-live-2' }] }
+        return undefined
+      },
+    }
+    check('列表现有的 id 放行', resolveBridgeSessionId(liveCtx, 'session-live-1') === 'session-live-1')
+    check('列表里没有的 id 拒', resolveBridgeSessionId(liveCtx, 'session-ghost') === null)
+    check('空串 / 非串拒', resolveBridgeSessionId(liveCtx, '') === null
+      && resolveBridgeSessionId(liveCtx, undefined) === null)
+    check('形状不像 session id 的拒（不许把任意串当记账键）',
+      resolveBridgeSessionId({ get: () => undefined }, 'a b/c') === null)
+    // ② 服务缺席：按格式放行（最坏情况只会得到「缺口令」，不会多出权限）
+    check('sessions 服务缺席时按格式放行',
+      resolveBridgeSessionId({ get: () => undefined }, 'session-x1') === 'session-x1')
+
+    const body = await (await serveHandoffBridge(req('?session=session-live-1'),
+      { token: 'T', ctx: liveCtx })).json()
+    check('桥接把 sessionId 回给页面', body.sessionId === 'session-live-1', JSON.stringify(body.sessionId))
+    check('桥接仍然只回令牌 + 路由 + sessionId（不含项目数据）',
+      JSON.stringify(Object.keys(body).sort())
+        === JSON.stringify(['closeoutPath', 'configPath', 'ok', 'projectPath', 'sessionId', 'token']),
+      JSON.stringify(Object.keys(body)))
+    const ghost = await (await serveHandoffBridge(req('?session=session-ghost'),
+      { token: 'T', ctx: liveCtx })).json()
+    check('不存在的 session 不往下传（回 null）', ghost.sessionId === null, JSON.stringify(ghost.sessionId))
+  }
+
+  log('== 10. sessionId 不是授权')
+  {
+    const project = await makeProject({ write: true })
+    // 桥接会给 sessionId，但这个会话**从没喊过口令** → 预检必须是缺口令
+    const pre = await preflightCloseout({
+      ctx, path: project, sessionId: 'session-never-spoke',
+    })
+    check('没喊过口令的会话：预检报缺口令',
+      pre.ok === true && pre.token?.ok === false, JSON.stringify(pre.token))
+    check('缺口令的原因说「再说一次口令」一类的话',
+      /口令|任务收尾/.test(String(pre.token?.reason)), String(pre.token?.reason))
+    // 直接拿 sessionId 去收尾也一样被闸①拦住
+    const result = await runCloseout({
+      ctx, path: project, entry: ENTRY, sessionId: 'session-never-spoke', now,
+    })
+    check('拿 sessionId 直接收尾也拒（refusedAt=token）',
+      result.wrote === false && result.refusedAt === 'token',
+      JSON.stringify({ wrote: result.wrote, refusedAt: result.refusedAt }))
+    check('磁盘没被动过（devlog 目录里没有今天的新文件）',
+      !(await readdirSafe(join(project, 'Docs', 'devlog'))).some((name) => name.startsWith('t-' + isoOf(now).replace(/-/g, ''))),
+      JSON.stringify(await readdirSafe(join(project, 'Docs', 'devlog'))))
+  }
+
+  // ── 11. 账本头日期同步（第 1 条补丁的纯函数面）──────────────────────
+  log('== 11. bumpProgressDate')
+  {
+    const { bumpProgressDate } = await import('../lib/handoff.js')
+    const day = new Date(2026, 11, 5)          // 2026-12-05 本地时区
+    const old = '# x\n\n> 最后更新：2026-11-27\n\n## 二、任务账\n'
+    const bumped = bumpProgressDate(old, day)
+    check('旧日期被改成当天', bumped.changed === true && bumped.markdown.includes('> 最后更新：2026-12-05'),
+      bumped.markdown.split('\n').slice(0, 4).join(' | '))
+    check('报了原值（方便排查）', bumped.previous === '2026-11-27', String(bumped.previous))
+    check('除了那行日期，别的行一个字没动',
+      bumped.markdown.replace('2026-12-05', '2026-11-27') === old)
+    const same = bumpProgressDate(bumped.markdown, day)
+    check('已经是今天 → changed=false（幂等）', same.changed === false && same.markdown === bumped.markdown)
+    const tail = bumpProgressDate('> 最后更新：2026-11-27（依据：PROJECT_PROGRESS.md）\n', day)
+    check('日期后面的尾巴原样保留', tail.markdown.includes('（依据：PROJECT_PROGRESS.md）'), tail.markdown)
+    const none = bumpProgressDate('# 没有那句日期的文档\n', day)
+    check('没有那句日期 → 原样返回、不 fail', none.changed === false && none.previous === null)
+    // 只扫文件头 40 行（与 check_docs 的窗口同一口径）：正文深处出现同名行不动它。
+    const deep = '# t\n' + '正文\n'.repeat(45) + '> 最后更新：2020-01-01\n'
+    check('只扫文件头（正文深处同名行不动）', bumpProgressDate(deep, day).changed === false)
+  }
+
+  // ── 12. 收尾 + 提交之后，自检必须仍是 17/17（真仓库，只读校验）──────
+  log('== 12. 真仓库收尾后的自检基线')
+  {
+    const { execFile } = await import('node:child_process')
+    const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+    const run = (args, cwd) => new Promise((done) => {
+      execFile(process.env.ComSpec ?? 'cmd.exe', args, { cwd, windowsHide: true, timeout: 180_000 },
+        (error, stdout, stderr) => done({ code: error === null ? 0 : 1, text: `${stdout ?? ''}${stderr ?? ''}` }))
+    })
+    const ps = await run(['/c', 'pwsh -NoProfile -File ./check-docs.ps1'], decodeURIComponent(root))
+    const passedLine = (ps.text.split('\n').find((line) => line.includes('检查项')) ?? '').trim()
+    const totalLine = (ps.text.split('\n').find((line) => line.includes('总检')) ?? '').trim()
+    check('真仓库自检 exit 0', ps.code === 0, totalLine)
+    check('检查项 17/17 通过', /17\/17/.test(passedLine), passedLine)
+    check('没有「项提示」', !/项提示/.test(passedLine), passedLine)
+    check('总检是全部通过', /全部通过/.test(totalLine), totalLine)
   }
 } finally {
   for (const dir of TEMP_DIRS.splice(0)) {

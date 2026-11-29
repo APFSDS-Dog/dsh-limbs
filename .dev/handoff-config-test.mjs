@@ -613,10 +613,15 @@ try {
     const body = await ok.json()
     check('同源 GET 换到令牌', ok.status === 200 && body.token === TOKEN,
       JSON.stringify({ status: ok.status, hasToken: typeof body.token === 'string' }))
-    check('引导只回令牌与路由名，不带项目数据',
+    check('引导只回令牌 / 路由名 / 会话 id，不带项目数据',
       JSON.stringify(Object.keys(body).sort())
-        === JSON.stringify(['closeoutPath', 'configPath', 'ok', 'projectPath', 'token']),
+        === JSON.stringify(['closeoutPath', 'configPath', 'ok', 'projectPath', 'sessionId', 'token']),
       JSON.stringify(Object.keys(body)))
+    // sessionId 是**定位**不是**授权**：没有它页面拿不到按会话记账的令牌，
+    // 有了它也变不出令牌（见下面「不发令牌」那几条）。
+    check('引导带 sessionId 字段（值为 null 或串）',
+      body.sessionId === null || typeof body.sessionId === 'string',
+      JSON.stringify(body.sessionId))
     check('引导回的路径就是三条接口',
       body.configPath === HANDOFF_CONFIG_ROUTE && body.projectPath === HANDOFF_PROJECT_ROUTE
       && body.closeoutPath === HANDOFF_CLOSEOUT_ROUTE, JSON.stringify(body))
