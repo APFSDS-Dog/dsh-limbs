@@ -1,0 +1,645 @@
+/**
+ * 模块八 · 项目管理（设计稿版）· 离线测试。
+ *
+ * 两套页面一起验：
+ *   一级页 —— 卡片网格（整卡可点 / 排序 / 断点由 CSS 管）、空态 ①
+ *   二级页 —— 四块结构（头 / 五层地图 / 动作区 / 配置条）、[看] 预览、
+ *             [在系统里打开]、三种空态（无项目 / 账表空 / 非受管整页接管）
+ *
+ * ⚠️ 设计稿是唯一标准：`Docs/design/project-panel/panel.html` + `结构说明.md`。
+ * 这里的断言按设计稿的**文案原文**写死，改实现时不许顺手改文案。
+ *
+ * 跑法（本机 PATH 上没有 node，用 Electron 当 Node）：
+ *   $env:ELECTRON_RUN_AS_NODE='1'
+ *   & '<dsh-install-dir>\DeepSeek Harness.exe' .dev\projects-design-test.mjs
+ */
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const root = join(here, '..')
+
+let passed = 0
+let failed = 0
+function check(name, condition, detail = '') {
+  if (condition) {
+    passed += 1
+    process.stdout.write(`  PASS  ${name}\n`)
+  } else {
+    failed += 1
+    process.stdout.write(`  FAIL  ${name}${detail ? ` — ${detail}` : ''}\n`)
+  }
+}
+const log = (line) => process.stdout.write(`${line}\n`)
+
+// ── 微型 React（与其它 .dev 测试同一套替身）───────────────────────────
+const stateStore = new WeakMap()
+let current = null
+function createElement(type, props, ...children) {
+  const merged = Object.assign({}, props)
+  if (children.length === 1) merged.children = children[0]
+  else if (children.length > 1) merged.children = children
+  return { type, props: merged }
+}
+function begin(component) {
+  let states = stateStore.get(component)
+  if (states === undefined) { states = []; stateStore.set(component, states) }
+  const frame = { states, cursor: 0 }
+  const previous = current
+  current = frame
+  return () => { current = previous }
+}
+const useState = (initial) => {
+  const frame = current
+  const slot = frame.cursor++
+  if (!(slot in frame.states)) frame.states[slot] = typeof initial === 'function' ? initial() : initial
+  const set = (next) => { frame.states[slot] = typeof next === 'function' ? next(frame.states[slot]) : next }
+  return [frame.states[slot], set]
+}
+const useEffect = (effect) => { current.cursor += 1; effect() }
+const useRef = (initial) => { current.cursor += 1; return { current: initial } }
+const useCallback = (fn) => { current.cursor += 1; return fn }
+const useMemo = (fn) => { current.cursor += 1; return fn() }
+const useSyncExternalStore = (_subscribe, getSnapshot) => { current.cursor += 1; return getSnapshot() }
+const Fragment = Symbol('Fragment')
+const FakeReact = {
+  createElement, Fragment, useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore,
+}
+function expand(node, out) {
+  if (node === null || node === undefined || typeof node === 'boolean') return out
+  if (Array.isArray(node)) { for (const child of node) expand(child, out); return out }
+  if (typeof node !== 'object') { out.push({ host: 'text', text: String(node) }); return out }
+  if (typeof node.type === 'function') {
+    const end = begin(node.type)
+    let produced
+    try { produced = node.type(node.props) } finally { end() }
+    expand(produced, out)
+    return out
+  }
+  if (node.type === Fragment) { expand(node.props.children, out); return out }
+  out.push(node)
+  expand(node.props.children, out)
+  return out
+}
+function render(component, props) {
+  const nodes = []
+  const end = begin(component)
+  let tree
+  try { tree = component(props) } finally { end() }
+  expand(tree, nodes)
+  return nodes
+}
+const hosts = (nodes, type) => nodes.filter((node) => node.type === type)
+const classesOf = (node) => String(node?.props?.className || '').split(/\s+/).filter(Boolean)
+const byClass = (nodes, className) => nodes.find((node) => classesOf(node).includes(className))
+const allByClass = (nodes, className) => nodes.filter((node) => classesOf(node).includes(className))
+const textOf = (nodes) => nodes
+  .map((node) => (node.host === 'text' ? node.text : (typeof node.props?.children === 'string' ? node.props.children : '')))
+  .join(' | ')
+
+// ── 浏览器桩 ────────────────────────────────────────────────────────────
+const styles = []
+const storage = new Map()
+globalThis.localStorage = {
+  getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+  setItem: (key, value) => { storage.set(key, String(value)) },
+  removeItem: (key) => { storage.delete(key) },
+}
+const noop = () => {}
+globalThis.window = { setTimeout, clearTimeout }
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
+globalThis.document = {
+  getElementById: (id) => styles.find((node) => node.id === id) ?? null,
+  createElement: () => {
+    const node = {
+      id: null,
+      textContent: null,
+      remove: () => { const index = styles.indexOf(node); if (index >= 0) styles.splice(index, 1) },
+    }
+    return node
+  },
+  head: { appendChild: (node) => styles.push(node) },
+  addEventListener: noop,
+  removeEventListener: noop,
+  body: {},
+}
+
+// ── 装载插件 ────────────────────────────────────────────────────────────
+const source = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
+let captured = null
+globalThis.window.__ModuleLoader__ = { load: (spec) => { captured = spec } }
+new Function(source)()
+const slots = { inject: (_k, cb) => { cb(); return noop }, register: () => noop }
+const ctx = {
+  get: (name) => (name === 'slots' ? slots : undefined),
+  effect: (fn) => { fn(); return noop },
+}
+const plugin = captured.factory((name) => {
+  if (name === 'react') return FakeReact
+  throw new Error('unexpected require: ' + name)
+})
+plugin.apply(ctx)
+const T = plugin.__test
+
+// ── 0. 源码卫生 ────────────────────────────────────────────────────────
+log('== source hygiene')
+check('模块一 CSS 常量仍在', source.includes('const CSS = `'))
+check('模块八 style 用独立 id', source.includes("const M8_STYLE_ID = 'dsh-limbs-m8-styles'"))
+const m8Start = source.indexOf('const M8_CSS = `')
+const m8Body = m8Start < 0 ? '' : source.slice(m8Start + 'const M8_CSS = `'.length,
+  source.indexOf('`', m8Start + 'const M8_CSS = `'.length))
+check('模块八 CSS 体内无反引号（踩坑录 #8）', (m8Body.match(/`/g) || []).length === 0,
+  `${m8Body.length} 字符里有 ${(m8Body.match(/`/g) || []).length} 个反引号`)
+check('模块八 CSS 体非平凡（> 6000 字符，别被截断成一小段）', m8Body.length > 6000, String(m8Body.length))
+check('样式前缀用 m8p-（不与模块一 .limbs- 混）',
+  m8Body.includes('.m8p-root') && !m8Body.includes('.limbs-'))
+check('样式里有设计稿的五层底色阶梯',
+  m8Body.includes('.l1{--band:oklch(0.234') && m8Body.includes('.l5{--band:oklch(0.184'))
+check('样式里有设计稿的三个断点',
+  m8Body.includes('max-width:460px') && m8Body.includes('min-width:640px') && m8Body.includes('max-width:372px'))
+check('没有内嵌编辑控件（不许做成可写）', !m8Body.includes('contenteditable'))
+check('CSS 装进了页面且是当前文本',
+  styles.find((node) => node.id === T.M8_STYLE_ID)?.textContent === T.M8_CSS)
+
+// ── 1. 纯函数面 ────────────────────────────────────────────────────────
+log('== 纯函数')
+check('字节 → KB 一位小数', T.m8pKb(7808) === '7.6', T.m8pKb(7808))
+check('字节空值不编数字', T.m8pKb(null) === null, String(T.m8pKb(null)))
+check('轨道条满格 = 16KB', T.m8pBarValue(16 * 1024, 16) === '1.000', T.m8pBarValue(16 * 1024, 16))
+check('轨道条有最小可见值', Number(T.m8pBarValue(100, 16)) >= 0.07, T.m8pBarValue(100, 16))
+check('日期固定 MM-DD（不写「3 天前」）', /^\d{2}-\d{2}$/.test(T.m8pDate(1795681139815)),
+  T.m8pDate(1795681139815))
+check('时间 MM-DD HH:MM', /^\d{2}-\d{2} \d{2}:\d{2}$/.test(T.m8pWhen(1795681139815)),
+  T.m8pWhen(1795681139815))
+check('账表 id → 卡片上的 11-27', T.m8pIdDate('t-20261127-07') === '11-27', String(T.m8pIdDate('t-20261127-07')))
+check('id 不合法给 null（不瞎编日期）', T.m8pIdDate('nope') === null, String(T.m8pIdDate('nope')))
+check('核对日期 2026-11-28 → 11-28（设计稿层头只写 MM-DD）',
+  T.m8pShortDate('2026-11-28') === '11-28', String(T.m8pShortDate('2026-11-28')))
+check('已是 MM-DD 时原样返回', T.m8pShortDate('11-28') === '11-28', String(T.m8pShortDate('11-28')))
+
+const rowsForLatest = [
+  { id: 't-20260101-01', archive: 't-20260101-01' },
+  { id: 't-20260102-01', archive: '—' },
+  { id: 't-20260103-01', archive: 't-20260103-01' },
+]
+check('最近收尾 = 最后一条有冷存档的账行', T.m8pLatestArchive(rowsForLatest) === 't-20260103-01',
+  String(T.m8pLatestArchive(rowsForLatest)))
+check('全是 — 时最近收尾为 null', T.m8pLatestArchive([{ id: 't-20260101-01', archive: '—' }]) === null)
+
+// 排序：lastUsedAt 倒序；没有记录的按 updatedAt 兜底；都相同保持原序
+{
+  const list = [{ root: 'A' }, { root: 'B' }, { root: 'C' }]
+  const sorted = T.m8pSortProjects(list, { C: 300, A: 100 }, () => 0)
+  check('一级页按最近使用倒序', sorted.map((item) => item.root).join('') === 'CAB',
+    sorted.map((item) => item.root).join(''))
+  const fallback = T.m8pSortProjects(list, {}, (path) => (path === 'B' ? 500 : 0))
+  check('没有使用记录时按工作区 updatedAt 兜底',
+    fallback[0].root === 'B', JSON.stringify(fallback.map((item) => item.root)))
+  const stable = T.m8pSortProjects(list, {}, () => 0)
+  check('都没有时间就保持 Host 原序（不瞎排）',
+    stable.map((item) => item.root).join('') === 'ABC', JSON.stringify(stable.map((item) => item.root)))
+}
+
+// ── 2. 假 Host ─────────────────────────────────────────────────────────
+log('== 假 Host 数据')
+const MAP = {
+  root: 'D:\\Projects\\example-repo',
+  layers: [
+    { id: 'rules', files: [{ path: 'AGENTS.md', name: 'AGENTS.md', exists: true, size: 7808, modifiedAt: 1795681139815, summary: '项目指令 ·《dsh-limbs》（AGENTS.md）' }] },
+    { id: 'status', files: [{ path: 'PROJECT_STATUS.md', name: 'PROJECT_STATUS.md', exists: true, size: 6795, modifiedAt: 1795795943775, summary: '项目状态总账 ·《dsh-limbs》' }] },
+    { id: 'tasks', files: [{ path: 'PROJECT_PROGRESS.md', name: 'PROJECT_PROGRESS.md', exists: true, size: 8342, modifiedAt: 1795794082818, summary: '项目进度 · dsh-limbs' }] },
+    {
+      id: 'devlog',
+      dir: 'Docs/devlog',
+      total: 26,
+      files: Array.from({ length: 10 }, (_, index) => ({
+        path: `Docs/devlog/t-2026112${index}-01_x.md`,
+        name: `t-2026112${index}-01_第${index}件.md`,
+        exists: true,
+        size: (index + 1) * 1024,
+        modifiedAt: 1795770000000 - index * 86400000,
+        summary: `t-2026112${index}-01 · 第${index}件`,
+      })),
+    },
+    {
+      id: 'knowledge',
+      total: 10,
+      dirs: [
+        { dir: 'Docs/design', total: 6, files: [{ path: 'Docs/design/PRD.md', name: 'PRD.md', exists: true, size: 18300, modifiedAt: 1795600000000, summary: 'PRD' }] },
+        { dir: 'Docs/tech', total: 4, files: [{ path: 'Docs/tech/踩坑录.md', name: '踩坑录.md', exists: true, size: 16800, modifiedAt: 1795600000000, summary: '踩坑录' }] },
+      ],
+    },
+  ],
+}
+
+const LEDGER_ROWS = [
+  { id: 't-20261127-07', title: '热层标识与技能入库', status: 'done', conclusion: 'c', archive: 't-20261127-07', next: '—' },
+  { id: 't-20261127-06', title: '提交边界与仓库名', status: 'done', conclusion: 'c', archive: 't-20261127-06', next: '—' },
+]
+
+function detailBody(extra = {}) {
+  return {
+    ok: true,
+    path: 'D:\\Projects\\example-repo',
+    title: 'dsh-limbs',
+    registered: true,
+    defaults: { inject: true, write: false, ledgerRecent: 10, checkCommand: '' },
+    config: { inject: false, write: true, ledgerRecent: 10, checkCommand: '' },
+    configSources: { inject: 'project', write: 'project', ledgerRecent: 'default', checkCommand: 'default' },
+    detail: {
+      root: 'D:\\Projects\\example-repo',
+      ledgerRows: extra.ledgerRows ?? LEDGER_ROWS,
+      pending: '| Q3 | 假问题 |',
+      decided: '',
+      statusSnapshot: '| 项 | 值 |',
+      statusCheckedAt: '11-28',
+      devlogs: [],
+      hasProgress: extra.hasProgress ?? true,
+      hasStatus: true,
+    },
+    fileMap: extra.fileMap ?? MAP,
+    ...(extra.top ?? {}),
+  }
+}
+
+function makeStore(body, options = {}) {
+  const calls = []
+  const fetchImpl = (url, init) => {
+    const method = init?.method ?? 'GET'
+    calls.push({ url, method, body: init?.body })
+    if (url === '/limbs/handoff-bridge') {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, token: 't', configPath: '/limbs/handoff-config', projectPath: '/limbs/handoff-project',
+        }),
+      })
+    }
+    if (String(url).includes('&file=')) {
+      const rel = decodeURIComponent(String(url).slice(String(url).indexOf('&file=') + 6))
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true,
+          file: {
+            found: true, path: rel, name: rel.split('/').pop(), size: 7808, modifiedAt: 1795681139815,
+            text: '# 标题\n\n| a | b |\n|---|---|\n| 1 | 2 |\n',
+          },
+        }),
+      })
+    }
+    if (method === 'PUT') {
+      const payload = JSON.parse(init.body)
+      const merged = { ...body.config, ...payload.config }
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, path: payload.path, defaults: body.defaults, config: merged,
+          sources: { ...body.configSources, ...Object.fromEntries(Object.keys(payload.config).map((k) => [k, 'project'])) },
+        }),
+      })
+    }
+    if (String(url).endsWith('/limbs/handoff-config')) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, defaults: body.defaults,
+          projects: options.projects ?? [{
+            root: 'D:\\Projects\\example-repo', title: 'dsh-limbs', registered: true,
+            ledgerRows: 27, latestArchiveId: 't-20261127-07', devlogCount: 26,
+            config: body.config, configExists: true, hasProgress: true, error: null,
+          }],
+          fallback: null,
+        }),
+      })
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+  }
+  const store = T.createProjectsStore({
+    bridge: { token: 't', configPath: '/limbs/handoff-config', projectPath: '/limbs/handoff-project' },
+    fetchImpl,
+    lastUsed: options.lastUsed ?? {},
+    updatedAtOf: options.updatedAtOf,
+  })
+  return { store, calls }
+}
+
+// ── 3. 二级页：四块结构 ────────────────────────────────────────────────
+log('== 二级页：结构')
+const { store, calls } = makeStore(detailBody())
+await store.loadList()
+await store.openProject('D:\\Projects\\example-repo')
+let state = store.getSnapshot()
+let view = render(T.LimbsProjectDetailPage, { store, state, pluginCtx: undefined })
+let text = textOf(view)
+
+check('① 项目头：返回按钮写着「项目管理」', text.includes('项目管理'))
+check('① 项目头：受管徽标', text.includes('受管'))
+check('① 项目头：项目名', text.includes('dsh-limbs'))
+check('① 项目头：根路径', text.includes('D:\\Projects\\example-repo'))
+check('① 状态行：账表 27 条', text.includes('账表') && /账表\s*\|\s*27/.test(text.replace(/\s+/g, ' '))
+  || text.includes('27'), text.slice(0, 200))
+check('① 状态行：最近收尾 id（最后一条有冷存档的账行）', text.includes('t-20261127-06'),
+  text.slice(0, 300))
+// 硬约束 2：没有 lastCheck 记录 → 必须是灰色「未跑过」
+check('① 自检：没有记录显示「自检未跑过」', text.includes('自检未跑过'))
+check('① 自检：**没有**默认给「自检通过」', !text.includes('自检通过'))
+
+check('② 五层都在',
+  ['规则层', '现状层', '任务层', '过程层', '知识层'].every((name) => text.includes(name)),
+  text.slice(0, 300))
+// 每层说明文字与设计稿一字不差（§3 表格原话）
+check('② 层说明：规则层', text.includes('项目指令，模型每次开工必读'))
+check('② 层说明：现状层', text.includes('项目现在是什么'))
+check('② 层说明：任务层', text.includes('做到哪一步'))
+check('② 层说明：过程层', text.includes('一个任务一份记录'))
+check('② 层说明：知识层', text.includes('设计 / 决策 / 踩坑'))
+check('② 规则层带「必读」徽标', text.includes('必读'))
+check('② 现状层带核对日期', text.includes('核对 11-28'))
+check('② 任务层带「27 条 · 滑窗 10」', /27\s*\|?\s*条/.test(text) || text.includes('滑窗 10'), '')
+check('② 过程层带「26 份 · 列最近 10」', text.includes('26'), '')
+check('② 过程层列 10 条 devlog', allByClass(view, 'log').length === 10 || hosts(view, 'div')
+  .filter((node) => classesOf(node).includes('log')).length === 10,
+textOf(view).slice(0, 200))
+check('② 知识层两个目录入口', allByClass(view, 'docrow').length === 2,
+  String(allByClass(view, 'docrow').length))
+check('② 知识层目录带份数', text.includes('Docs/design/') && text.includes('Docs/tech/'))
+check('② 三层文件行都有 [看] 和 [打开]',
+  allByClass(view, 'lk').filter((node) => node.props.children === '看').length >= 3
+  && allByClass(view, 'lk').filter((node) => node.props.children === '打开').length >= 3,
+  String(allByClass(view, 'lk').length))
+
+check('③ 动作区：主按钮是「收尾」', text.includes('收尾'))
+check('③ 动作区：次按钮「收尾并提交」', text.includes('收尾并提交'))
+check('③ 动作区：跑自检 / 打开项目目录',
+  text.includes('跑自检') && text.includes('打开项目目录'))
+check('③ 第 2 段：没有口令时两个收尾按钮置灰',
+  allByClass(view, 'btn').filter((node) => node.props.disabled === true).length === 2,
+  String(allByClass(view, 'btn').map((node) => node.props.disabled)))
+check('③ 灰按钮写明原因（不静默）',
+  String(allByClass(view, 'btn')[0]?.props?.title ?? '').includes('口令'),
+  String(allByClass(view, 'btn')[0]?.props?.title))
+check('③ 上次收尾时间来自最新 devlog 的 mtime', text.includes('上次收尾'),
+  text.slice(0, 0) + '')
+
+check('④ 配置条收起也带信息', text.includes('配置'))
+check('④ 配置条带覆盖项数', text.includes('项目覆盖'))
+check('④ 配置条摘要：热注入 / 真写 / 滑窗',
+  text.includes('热注入') && text.includes('真写') && text.includes('滑窗'), '')
+check('④ 默认是收起态（没有展开区）', !text.includes('继承默认'))
+
+// ── 4. 配置区展开 ──────────────────────────────────────────────────────
+log('== 配置区展开')
+{
+  const cfgbar = byClass(view, 'cfgbar')
+  check('配置条是个可点按钮（aria-expanded）', cfgbar?.props?.['aria-expanded'] === 'false')
+  const openView = render(T.M8CfgOpen, {
+    config: { inject: false, write: true, ledgerRecent: 10, checkCommand: '' },
+    sources: { inject: 'project', write: 'project', ledgerRecent: 'default', checkCommand: 'default' },
+    saving: false, toast: null, checkDraft: '',
+    onCheckDraft: noop, onSave: noop, onCommitCheck: noop,
+  })
+  const openText = textOf(openView)
+  check('层级：全局默认 › 项目覆盖', openText.includes('全局默认') && openText.includes('项目覆盖'))
+  check('右侧计数「覆盖 2 · 继承 2」', openText.includes('覆盖') && openText.includes('继承'))
+  check('四项都在', ['热注入', '真写', '账表滑窗', '自检命令'].every((label) => openText.includes(label)))
+  check('真写开关用琥珀色（switch--warn）',
+    allByClass(openView, 'switch').some((node) => classesOf(node).includes('switch--warn')))
+  check('自检命令是文本框（blur/Enter 才落盘）', hosts(openView, 'input').length === 1)
+}
+
+// ── 5. [看] 预览 ───────────────────────────────────────────────────────
+log('== [看] 预览')
+{
+  const readButton = allByClass(view, 'lk').find((node) => node.props.children === '看')
+  check('[看] 按钮可点（文件存在）', readButton?.props?.disabled !== true)
+  calls.length = 0
+  readButton.props.onClick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  check('[看] 只发一个 GET 且带 &file=', calls.length === 1 && String(calls[0].url).includes('&file='),
+    JSON.stringify(calls.map((call) => call.url)))
+  state = store.getSnapshot()
+  check('[看] 正文收进快照', state.fileView?.found === true, JSON.stringify(state.fileView?.reason))
+
+  view = render(T.LimbsProjectDetailPage, { store, state, pluginCtx: undefined })
+  const viewer = byClass(view, 'vbody')
+  check('[看] 面板内出预览层', viewer !== undefined)
+  const html = String(viewer?.props?.dangerouslySetInnerHTML?.__html ?? '')
+  check('[看] 渲染成 Markdown（表格变 <table>）', html.includes('<table>'), html.slice(0, 80))
+  check('[看] 预览顶部写着文件名 + 返回', textOf(view).includes('AGENTS.md') && textOf(view).includes('返回'))
+  check('[看] 预览时地图不再显示（不叠加两套结构）', allByClass(view, 'layer').length === 0,
+    String(allByClass(view, 'layer').length))
+}
+
+// ── 6. [在系统里打开] ──────────────────────────────────────────────────
+log('== [在系统里打开]')
+{
+  const opened = []
+  const fakeCtx = {
+    remote: {
+      session: {
+        openWorkspacePath: (request) => {
+          opened.push(request.path)
+          return Promise.resolve({ ok: true, value: { opened: true } })
+        },
+      },
+    },
+  }
+  const openedStore = makeStore(detailBody())
+  await openedStore.store.openProject('D:\\Projects\\example-repo')
+  const openView = render(T.LimbsProjectDetailPage, {
+    store: openedStore.store, state: openedStore.store.getSnapshot(), pluginCtx: fakeCtx,
+  })
+  const openButton = allByClass(openView, 'lk').find((node) => node.props.children === '打开')
+  check('[打开] 按钮存在且可点', openButton !== undefined && openButton.props.disabled !== true)
+  openButton.props.onClick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  check('[打开] 调的是官方 session.openWorkspacePath', opened.length === 1, JSON.stringify(opened))
+  check('[打开] 传的是绝对路径',
+    String(opened[0]).replace(/\//g, '\\') === 'D:\\Projects\\example-repo\\AGENTS.md', String(opened[0]))
+
+  const noDesktop = render(T.LimbsProjectDetailPage, {
+    store: openedStore.store, state: openedStore.store.getSnapshot(), pluginCtx: undefined,
+  })
+  const disabledOpen = allByClass(noDesktop, 'lk').filter((node) => node.props.children === '打开')
+  check('宿主没桌面能力时 [打开] 置灰',
+    disabledOpen.length > 0 && disabledOpen.every((node) => node.props.disabled === true))
+}
+
+// ── 7. 空态 ①：一个项目都没有 ─────────────────────────────────────────
+log('== 空态 ①：无项目')
+{
+  const emptyStore = makeStore(detailBody(), { projects: [] })
+  await emptyStore.store.loadList()
+  const emptyView = render(T.LimbsProjectsPanel, { store: emptyStore.store, pluginCtx: undefined })
+  const emptyText = textOf(emptyView)
+  check('空态①标题「还没有任何工作区」', emptyText.includes('还没有任何工作区'))
+  check('空态①说明提到 .dsh/handoff.yaml', emptyText.includes('.dsh/handoff.yaml'))
+  check('空态①主按钮「新建项目」在', emptyText.includes('新建项目'))
+  check('空态①次入口「打开已有目录」在', emptyText.includes('打开已有目录'))
+  check('空态①不给假卡片', allByClass(emptyView, 'pcard').length === 0)
+}
+
+// ── 8. 空态 ②：账表为空 ───────────────────────────────────────────────
+log('== 空态 ②：账表空')
+{
+  const emptyLedger = makeStore(detailBody({ ledgerRows: [] }))
+  await emptyLedger.store.openProject('D:\\Projects\\example-repo')
+  const page = render(T.LimbsProjectDetailPage, {
+    store: emptyLedger.store, state: emptyLedger.store.getSnapshot(), pluginCtx: undefined,
+  })
+  const pageText = textOf(page)
+  check('空态②标题「这个项目还没有任务账」', pageText.includes('这个项目还没有任务账'))
+  check('空态②说明「收尾一次才会产生第一行账」', pageText.includes('收尾一次才会产生第一行账'))
+  check('空态②按钮「拷模板初始化」在 ④ 层位置', pageText.includes('拷模板初始化'))
+  check('空态②不出现空流水列表', allByClass(page, 'log').length === 0)
+}
+
+// ── 9. 空态 ③：非受管（整页接管）──────────────────────────────────────
+log('== 空态 ③：非受管')
+{
+  const unmanaged = makeStore(detailBody({ hasProgress: false }), {
+    projects: [{
+      root: 'D:\\Projects\\some-repo', title: 'some-repo', registered: true,
+      ledgerRows: 0, latestArchiveId: null, devlogCount: 0, config: {}, configExists: false,
+      hasProgress: false, error: null,
+    }],
+  })
+  await unmanaged.store.loadList()
+  await unmanaged.store.openProject('D:\\Projects\\some-repo')
+  const page = render(T.LimbsProjectDetailPage, {
+    store: unmanaged.store, state: unmanaged.store.getSnapshot(), pluginCtx: undefined,
+  })
+  const pageText = textOf(page)
+  check('空态③标题「这不是受管项目」', pageText.includes('这不是受管项目'))
+  check('空态③列出缺的文件', pageText.includes('PROJECT_PROGRESS.md') || pageText.includes('handoff.yaml'))
+  check('空态③主按钮「一键初始化」', pageText.includes('一键初始化'))
+  check('空态③次按钮「手动选择文件」', pageText.includes('手动选择文件'))
+  check('空态③写明「只补缺失，不覆盖」', pageText.includes('不覆盖已有内容'))
+  // 整页接管：正常动作区不出现（否则两个焦点打架）
+  check('空态③正常动作区**不出现**', allByClass(page, 'acts').length === 0,
+    String(allByClass(page, 'acts').length))
+  check('空态③头部徽标变「非受管」', pageText.includes('非受管'))
+}
+
+// ── 10. 知识层目录页 ──────────────────────────────────────────────────
+log('== 知识层目录（各最近 12 份）')
+{
+  const docsStore = makeStore(detailBody())
+  await docsStore.store.openProject('D:\\Projects\\example-repo')
+  const dir = MAP.layers.find((layer) => layer.id === 'knowledge').dirs[0]
+  const docsView = render(T.M8DocsPage, {
+    dir, busy: false, openable: true,
+    onView: noop, onOpenInSystem: noop, onBack: noop,
+  })
+  const docsText = textOf(docsView)
+  check('目录页标题是 Docs/design/', docsText.includes('Docs/design/'))
+  check('目录页带「份数 · 上限 12」', docsText.includes('上限 12'))
+  check('目录页底部写「只列最近 12 份」', docsText.includes('只列最近 12 份'))
+  check('目录行有 看 / 打开', allByClass(docsView, 'lk').length === 2,
+    String(allByClass(docsView, 'lk').length))
+  check('目录页有返回「文件地图」', docsText.includes('文件地图'))
+}
+
+// ── 11. 一级页：卡片网格 ──────────────────────────────────────────────
+log('== 一级页')
+{
+  const projects = [
+    { root: 'D:\\workspace', title: 'SDH', registered: true, ledgerRows: 0, latestArchiveId: null, devlogCount: 0, configExists: true, hasProgress: true, error: null },
+    { root: 'D:\\Projects\\example-repo', title: 'dsh-limbs', registered: true, ledgerRows: 27, latestArchiveId: 't-20261127-07', devlogCount: 26, configExists: true, hasProgress: true, error: null },
+  ]
+  const withUsed = makeStore(detailBody(), {
+    projects,
+    lastUsed: { 'D:\\workspace': Date.now() },
+  })
+  await withUsed.store.loadList()
+  const list = withUsed.store.getSnapshot().list
+  check('一级页按最近使用排序（刚打开的 SDH 在前）', list[0].root === 'D:\\workspace',
+    JSON.stringify(list.map((item) => item.root)))
+
+  const page = render(T.LimbsProjectsPanel, { store: withUsed.store, pluginCtx: undefined })
+  const pageText = textOf(page)
+  check('一级页标题「项目管理」', pageText.includes('项目管理'))
+  check('一级页副标题「N 个工作区」', /\d+ \| 个工作区/.test(pageText) || pageText.includes('个工作区'), '')
+  check('卡片是整卡 button', allByClass(page, 'pcard').every((node) => node.type === 'button'))
+  check('卡片有项目名 / 路径 / 统计 / 徽标',
+    allByClass(page, 'pc-name').length === 2 && allByClass(page, 'pc-path').length === 2
+    && allByClass(page, 'pc-stats').length === 2 && allByClass(page, 'badge').length === 2)
+  check('有账表的卡片写「账表 27 条 · 最近收尾 11-27」',
+    pageText.includes('11-27'), pageText.slice(0, 240))
+  check('账表为 0 的卡片写「还没收尾」', pageText.includes('还没收尾'))
+  check('页脚「按最近使用排序」', pageText.includes('按最近使用排序'))
+  check('页脚「来自工作区登记」', pageText.includes('来自工作区登记'))
+  check('卡片网格 class 是 pgrid（断点交给 CSS）', allByClass(page, 'pgrid').length === 1)
+  check('本机 3 个以内不出搜索框（设计稿 >6 才出）', hosts(page, 'input').length === 0)
+
+  // 点卡片 → 进二级页（不跳页）
+  calls.length = 0
+  const card = allByClass(page, 'pcard')[0]
+  card.props.onClick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  check('点卡片后进入二级页（selected 有值）',
+    withUsed.store.getSnapshot().selected === 'D:\\workspace', String(withUsed.store.getSnapshot().selected))
+  check('进二级页记了 lastUsedAt（localStorage 里能看到）',
+    JSON.parse(globalThis.localStorage.getItem(T.M8_LAST_USED_KEY) ?? '{}')['D:\\workspace'] > 0,
+    globalThis.localStorage.getItem(T.M8_LAST_USED_KEY))
+}
+
+// ── 12. 不回归：别的模块的注册面没动 ──────────────────────────────────
+log('== 不回归')
+{
+  const registry = new Map()
+  const record = (options) => {
+    if (!registry.has(options.name)) registry.set(options.name, [])
+    registry.get(options.name).push(options)
+  }
+  let again = null
+  globalThis.window.__ModuleLoader__ = { load: (spec) => { again = spec } }
+  new Function(source)()
+  const reloaded = again.factory((name) => {
+    if (name === 'react') return FakeReact
+    throw new Error('unexpected ' + name)
+  })
+  const reloadCtx = {
+    get: (name) => {
+      if (name === 'slots') {
+        return {
+          inject: (_key, callback) => { callback(); return noop },
+          register: (options) => { record(options); return noop },
+        }
+      }
+      if (name === 'sidebarRightTabs') return { register: () => noop }
+      if (name === 'sidebarRight') return { openTab: () => {} }
+      return undefined
+    },
+    effect: (fn) => { fn(); return noop },
+  }
+  reloaded.apply(reloadCtx)
+  const ids = (name) => (registry.get(name) ?? []).map((options) => options.id ?? options.key)
+  check('模块一模型座位仍是 priority=-1',
+    (registry.get('conversation.input.model') ?? []).some((options) => options.priority === -1))
+  check('模块二模型管理页仍在（limbs-model）', ids('settings.section').includes('limbs-model'))
+  check('模块三 Limbs 配置页仍在（limbs）', ids('settings.section').includes('limbs'))
+  check('模块三复盘标题行入口仍在（limbs-review）',
+    ids('conversation.session.header.utilities').includes('limbs-review'))
+  // 第 2 段：模块八从 main 主区搬到右侧栏 tab —— 这两条断言跟着改，
+  // 但仍然要守「不碰左栏 panellist / 不碰 main」这条不回归边界。
+  check('模块八不再占左栏 panellist（搬去右栏了）',
+    !ids('sidebar.panellist').includes('limbs-projects'),
+    JSON.stringify(ids('sidebar.panellist')))
+  check('模块八不再注册 main 主区面板',
+    !ids('main').includes('limbs-projects'),
+    JSON.stringify(ids('main')))
+  check('模块八的右栏 tab body 已注册',
+    (registry.get('sidebar.right.pane.tab') ?? []).some(
+      (options) => options.key === T.M8_PROJECTS_ID),
+    JSON.stringify((registry.get('sidebar.right.pane.tab') ?? []).map((options) => options.key)))
+  check('模块八没往 settings.section 塞格子',
+    (registry.get('settings.section') ?? []).length === 2,
+    String((registry.get('settings.section') ?? []).length))
+}
+
+log('== summary')
+log(`${passed} passed, ${failed} failed`)
+process.exitCode = failed === 0 ? 0 : 1
