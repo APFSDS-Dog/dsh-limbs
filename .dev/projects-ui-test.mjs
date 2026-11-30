@@ -207,6 +207,20 @@ const tabBodies = (registry.get('sidebar.right.pane.tab') || []).map((options) =
 check('两个右栏 tab body 都注册了（dsh-limbs + dsh-limbs-projects）',
   tabBodies.includes('dsh-limbs') && tabBodies.includes('dsh-limbs-projects'),
   JSON.stringify(tabBodies))
+// ⚠️ keyed 槽位的 `inject(sessionId)` 才是**面板拿到会话 id** 的唯一来源。
+// 缺它 → props.sessionId 永远 undefined → 收尾请求不带 ?session= → 永远缺口令。
+// （2026-11-29 真机踩到：改了 store 的 ensureBridge 还是灰的，就是因为这里没给 inject。）
+{
+  const body = (registry.get('sidebar.right.pane.tab') || [])
+    .find((options) => options.key === 'dsh-limbs-projects')
+  check('项目 tab body 声明了 inject（拿 sessionId 的唯一入口）',
+    typeof body?.inject === 'function', typeof body?.inject)
+  const faced = typeof body?.inject === 'function' ? body.inject('session-abc-1') : null
+  check('inject(sessionId) 把 sessionId 交给面板',
+    faced?.sessionId === 'session-abc-1', JSON.stringify(faced))
+  check('没有 sessionId 时给空串（不是 undefined）',
+    body?.inject(undefined)?.sessionId === '', JSON.stringify(body?.inject(undefined)))
+}
 const tabTitles = (registry.get('sidebar.right.pane.tab.title') || []).map((options) => options.key)
 check('两个右栏 tab 标题都注册了',
   tabTitles.includes('dsh-limbs') && tabTitles.includes('dsh-limbs-projects'),
