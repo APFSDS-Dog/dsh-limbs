@@ -314,6 +314,28 @@ function makeStore(body, options = {}) {
         }),
       })
     }
+    // 收尾预检：默认「没口令」（动作区该置灰）；测端到端时用 options.tokenOk 打开。
+    if (String(url).includes('/limbs/handoff-closeout')) {
+      const ok = options.tokenOk === true
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true,
+          root: 'D:\\Projects\\dsh-limbs',
+          registered: true,
+          token: ok
+            ? { ok: true, token: 'tok', sessionId: 's', expiresAt: Date.now() + 600000 }
+            : { ok: false, reason: '缺口令：本会话还没有口令' },
+          preview: {
+            ok: true, id: 't-20261129-03', write: true,
+            files: [
+              { kind: 'new', path: 'Docs/devlog/t-20261129-03_待填标题.md' },
+              { kind: 'modify', path: 'PROJECT_PROGRESS.md' },
+            ],
+          },
+        }),
+      })
+    }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
   }
   const store = T.createProjectsStore({
@@ -659,6 +681,51 @@ log('== 收尾表单')
   check('空表单点「收尾」→ 不提交', submitted.length === 0, JSON.stringify(submitted))
   check('空表单点「收尾」→ 出必填提示',
     textOf(afterEmpty).includes('标题和结论都得填'), textOf(afterEmpty).slice(-160))
+
+  // ④ 覆盖层：表单弹出时底下的动作区**不许**同时渲染。
+  //    真机踩到过「表单按钮 + 动作区按钮」两排同名按钮（2026-11-29）。
+  const modal = render(T.M8Modal,
+    { title: '收尾 · 填这一次的任务' },
+    createElement('span', null, 'body'))
+  check('覆盖层有背板（挡住底下内容）', allByClass(modal, 'm8modal-backdrop').length === 1)
+  check('覆盖层有独立面板与滚动体',
+    allByClass(modal, 'm8modal-panel').length === 1 && allByClass(modal, 'm8modal-body').length === 1)
+  check('覆盖层带关闭按钮（×）', allByClass(modal, 'm8modal-x').length === 1)
+  check('覆盖层是 dialog 语义（读屏能认）',
+    modal[0]?.props?.role === 'dialog' && modal[0]?.props?.['aria-modal'] === 'true',
+    JSON.stringify({ role: modal[0]?.props?.role, modal: modal[0]?.props?.['aria-modal'] }))
+
+  // ⑤ 端到端：点「收尾」之后，二级页里**不许**同时出现动作区与表单。
+  //    这一条才是「重复按钮」那个 bug 的回归断言 —— 只测 M8Modal 组件测不出来。
+  //    （这个微型 React 的 state 以组件函数为键，所以「再渲染一次」看到的就是点完的状态。）
+  {
+    const live = makeStore(detailBody(), { tokenOk: true })
+    await live.store.openProject('D:\\Projects\\dsh-limbs')
+    // openProject 里的收尾预检是 fire-and-forget（`void preflightCloseout`）：
+    // 等一轮微任务，`state.closeoutPre.token.ok` 才是 true，按钮才不是灰的。
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const props = { store: live.store, state: live.store.getSnapshot(), pluginCtx: undefined }
+    const idle = render(T.LimbsProjectDetailPage, props)
+    check('未点收尾时动作区在（acts 一块）', allByClass(idle, 'acts').length === 1,
+      String(allByClass(idle, 'acts').length))
+    check('未点收尾时没有覆盖层', allByClass(idle, 'm8modal').length === 0,
+      String(allByClass(idle, 'm8modal').length))
+
+    // 点动作区的主按钮「收尾」→ 面板 setForm({commit:false})
+    const primary = allByClass(idle, 'btn--primary').find((node) => node.type === 'button')
+    check('动作区有主按钮「收尾」', primary !== undefined)
+    primary.props.onClick()
+
+    const opened = render(T.LimbsProjectDetailPage, props)
+    check('点收尾后覆盖层出现', allByClass(opened, 'm8modal').length === 1,
+      String(allByClass(opened, 'm8modal').length))
+    check('点收尾后**动作区不再渲染**（不再有两排同名按钮）',
+      allByClass(opened, 'acts').length === 0, String(allByClass(opened, 'acts').length))
+    const openedButtons = allByClass(opened, 'btn--primary').filter((node) => node.type === 'button')
+    check('页面上只剩一组「收尾」主按钮', openedButtons.length === 1, String(openedButtons.length))
+    check('覆盖层里那张表单在', allByClass(opened, 'cfgform').length === 1,
+      String(allByClass(opened, 'cfgform').length))
+  }
 }
 
 // ── 12. 不回归：别的模块的注册面没动 ──────────────────────────────────
