@@ -396,12 +396,17 @@ check('③ 动作区：主按钮是「收尾」', text.includes('收尾'))
 check('③ 动作区：次按钮「收尾并提交」', text.includes('收尾并提交'))
 check('③ 动作区：跑自检 / 打开项目目录',
   text.includes('跑自检') && text.includes('打开项目目录'))
-check('③ 第 2 段：没有口令时两个收尾按钮置灰',
-  allByClass(view, 'btn').filter((node) => node.props.disabled === true).length === 2,
-  String(allByClass(view, 'btn').map((node) => node.props.disabled)))
-check('③ 灰按钮写明原因（不静默）',
-  String(allByClass(view, 'btn')[0]?.props?.title ?? '').includes('口令'),
-  String(allByClass(view, 'btn')[0]?.props?.title))
+// 3-a（2026-11-30 项目主拍板）：缺口令时**可以看、不能交**。
+// 「收尾」可点（只弹表单预览）；「收尾并提交」置灰并写明是口令原因。
+check('③ 缺口令时「收尾」仍可点（可以看表单）',
+  allByClass(view, 'btn')[0]?.props?.disabled !== true,
+  String(allByClass(view, 'btn')[0]?.props?.disabled))
+check('③ 缺口令时「收尾并提交」置灰',
+  allByClass(view, 'btn')[1]?.props?.disabled === true,
+  String(allByClass(view, 'btn')[1]?.props?.disabled))
+check('③ 灰的那个写明原因是口令（不静默）',
+  String(allByClass(view, 'btn')[1]?.props?.title ?? '').includes('口令'),
+  String(allByClass(view, 'btn')[1]?.props?.title))
 check('③ 上次收尾时间来自最新 devlog 的 mtime', text.includes('上次收尾'),
   text.slice(0, 0) + '')
 
@@ -725,6 +730,100 @@ log('== 收尾表单')
     check('页面上只剩一组「收尾」主按钮', openedButtons.length === 1, String(openedButtons.length))
     check('覆盖层里那张表单在', allByClass(opened, 'cfgform').length === 1,
       String(allByClass(opened, 'cfgform').length))
+  }
+
+  // ⑤b 3-a：**缺口令**时点「收尾」也要能打开表单（可以看、不能交）。
+  //     昨晚就是因为按钮全灰，「先看截图再发口令」白花了一张令牌。
+  {
+    // ⚠️ 这个微型 React 的 state 以**组件函数**为键（不是挂载实例），所以上面 ⑤ 点开
+    // 的表单会一直留着。每个「从零开始的场景」都得先把那份 state 擦掉，否则看到的
+    // 是上一段遗留的 form !== null（这正是第一次跑这条断言时它假失败的原因）。
+    stateStore.delete(T.LimbsProjectDetailPage)
+
+    const noTok = makeStore(detailBody(), { tokenOk: false })
+    await noTok.store.openProject('D:\\Projects\\dsh-limbs')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const props = { store: noTok.store, state: noTok.store.getSnapshot(), pluginCtx: undefined }
+    const idle = render(T.LimbsProjectDetailPage, props)
+    check('缺口令时「收尾」按钮不是灰的（能点开看）',
+      allByClass(idle, 'btn')[0]?.props?.disabled !== true,
+      String(allByClass(idle, 'btn')[0]?.props?.disabled))
+    check('缺口令时「收尾并提交」仍是灰的',
+      allByClass(idle, 'btn')[1]?.props?.disabled === true,
+      String(allByClass(idle, 'btn')[1]?.props?.disabled))
+
+    allByClass(idle, 'btn')[0].props.onClick()
+    const opened = render(T.LimbsProjectDetailPage, props)
+    check('缺口令时点收尾 → 表单独自弹出来',
+      allByClass(opened, 'm8modal').length === 1 && allByClass(opened, 'cfgform').length === 1,
+      `${allByClass(opened, 'm8modal').length}/${allByClass(opened, 'cfgform').length}`)
+    // 那条提示必须在**打开时就出现在顶部**，不能等填完 6 个框点提交才说。
+    check('表单顶部有「当前没有令牌」提示',
+      textOf(opened).includes('当前没有令牌'), textOf(opened).slice(0, 200))
+    check('提示里说清「可以先填；要提交请在对话里说任务收尾」',
+      textOf(opened).includes('可以先填'), textOf(opened).slice(0, 240))
+    // 表单里的两个提交按钮必须仍然不可用（缺口令下不许交）。
+    const submitButtons = allByClass(opened, 'btn').filter((node) => node.type === 'button')
+      .filter((node) => node.props.children === '收尾' || node.props.children === '收尾并提交')
+    check('缺口令时表单里两个提交按钮都不可用',
+      submitButtons.length === 2 && submitButtons.every((node) => node.props.disabled === true),
+      JSON.stringify(submitButtons.map((node) => ({ label: node.props.children, off: node.props.disabled }))))
+    check('表单里那两个按钮也写明是口令原因',
+      submitButtons.every((node) => String(node.props.title ?? '').includes('口令')),
+      JSON.stringify(submitButtons.map((node) => node.props.title)))
+  }
+
+  // ⑤c 3-a 反面：**有令牌**时顶部那条提示不该出现。
+  {
+    stateStore.delete(T.LimbsProjectDetailPage)
+    const withTok = makeStore(detailBody(), { tokenOk: true })
+    await withTok.store.openProject('D:\\Projects\\dsh-limbs')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const props = { store: withTok.store, state: withTok.store.getSnapshot(), pluginCtx: undefined }
+    const idle = render(T.LimbsProjectDetailPage, props)
+    allByClass(idle, 'btn')[0].props.onClick()
+    const opened = render(T.LimbsProjectDetailPage, props)
+    check('有令牌时表单顶部**没有**缺口令提示',
+      !textOf(opened).includes('当前没有令牌'), textOf(opened).slice(0, 200))
+    const submitButtons = allByClass(opened, 'btn').filter((node) => node.type === 'button')
+      .filter((node) => node.props.children === '收尾' || node.props.children === '收尾并提交')
+    check('有令牌时表单里两个提交按钮可用',
+      submitButtons.length === 2 && submitButtons.every((node) => node.props.disabled !== true),
+      JSON.stringify(submitButtons.map((node) => node.props.disabled)))
+  }
+
+  // ⑤d 3-b：聚焦重取预检（用假 window 打桩计数，不碰真浏览器）。
+  {
+    const calls = []
+    const listeners = new Set()
+    const fakeWindow = {
+      addEventListener: (name, fn) => { listeners.add(fn); calls.push(`add:${name}`) },
+      removeEventListener: (name, fn) => { listeners.delete(fn); calls.push(`remove:${name}`) },
+      document: { visibilityState: 'visible' },
+    }
+    let refetched = 0
+    const dispose = T.m8FocusRefetch(fakeWindow, () => { refetched += 1 })
+    check('聚焦重取：挂了 focus 监听', listeners.size === 1, JSON.stringify(calls))
+    // 手动触发一次 focus
+    for (const fn of listeners) fn()
+    check('聚焦时触发一次预检', refetched === 1, String(refetched))
+    // 页面隐藏时不打接口
+    fakeWindow.document.visibilityState = 'hidden'
+    for (const fn of listeners) fn()
+    check('页面不可见时**不**打接口', refetched === 1, String(refetched))
+    fakeWindow.document.visibilityState = 'visible'
+    for (const fn of listeners) fn()
+    check('重新可见后再聚焦，会再打一次', refetched === 2, String(refetched))
+
+    dispose()
+    check('卸载后监听已移除', listeners.size === 0, String(listeners.size))
+    check('dispose 幂等（再调一次不炸）', (() => {
+      try { dispose(); return true } catch { return false }
+    })())
+
+    // 没有 addEventListener 的环境（SSR / 测试桩）不该炸。
+    check('无 addEventListener 的 target 返回空 disposer',
+      typeof T.m8FocusRefetch(null, () => {}) === 'function')
   }
 }
 
