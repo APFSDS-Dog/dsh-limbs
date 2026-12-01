@@ -303,6 +303,8 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\projects-detail-test.mjs      # 模块八段 3：二级页 + 收尾 session 传递
 & '<DSH 可执行文件>' .dev\projects-design-test.mjs      # 模块八：设计稿文案逐条比对 + 收尾表单
 & '<DSH 可执行文件>' .dev\projects-busy-test.mjs        # 模块八：收尾按钮忙闲（会话 running 置灰 / 读不到降级为 idle）
+& '<DSH 可执行文件>' .dev\projects-open-test.mjs        # 模块八：「登记新工作区」（选目录 → 确认 → 登记 → 刷新；零写盘 / 取消不算失败 / 工作区增减自动同步）
+& '<DSH 可执行文件>' .dev\handoff-create-test.mjs        # 模块八：「新建项目」（补缺不覆盖 / 逐层回滚 / 令牌同源双闸 / files 白名单覆盖 lib）
 & '<DSH 可执行文件>' .dev\closeout-test.mjs             # 模块八收尾：四道闸 / 账本日期 / sessionId 不是授权
 & '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
 & '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：6 个 proj-* 技能的 frontmatter / rank / 打包白名单
