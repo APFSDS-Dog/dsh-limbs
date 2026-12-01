@@ -615,7 +615,7 @@ try {
       JSON.stringify({ status: ok.status, hasToken: typeof body.token === 'string' }))
     check('引导只回令牌 / 路由名 / 会话 id，不带项目数据',
       JSON.stringify(Object.keys(body).sort())
-        === JSON.stringify(['closeoutPath', 'configPath', 'ok', 'projectPath', 'sessionId', 'token']),
+        === JSON.stringify(['closeoutPath', 'configPath', 'createPath', 'ok', 'projectPath', 'sessionId', 'token']),
       JSON.stringify(Object.keys(body)))
     // sessionId 是**定位**不是**授权**：没有它页面拿不到按会话记账的令牌，
     // 有了它也变不出令牌（见下面「不发令牌」那几条）。

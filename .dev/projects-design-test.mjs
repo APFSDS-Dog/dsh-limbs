@@ -504,7 +504,7 @@ log('== 空态 ①：无项目')
   check('空态①标题「还没有任何工作区」', emptyText.includes('还没有任何工作区'))
   check('空态①说明提到 .dsh/handoff.yaml', emptyText.includes('.dsh/handoff.yaml'))
   check('空态①主按钮「新建项目」在', emptyText.includes('新建项目'))
-  check('空态①次入口「打开已有目录」在', emptyText.includes('打开已有目录'))
+  check('空态①次入口「登记新工作区」在', emptyText.includes('登记新工作区'))
   check('空态①不给假卡片', allByClass(emptyView, 'pcard').length === 0)
 }
 
