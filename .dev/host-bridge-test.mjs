@@ -33,6 +33,7 @@ import { HOST_BRIDGES, HOST_STATUS_VERSION, hostStatusFile } from '../lib/host-s
 import { REVIEW_BRIDGE_ROUTE, REVIEW_ROUTE } from '../lib/review-store.js'
 import { HANDOFF_BRIDGE_ROUTE, HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE } from '../lib/handoff-config.js'
 import { HANDOFF_CLOSEOUT_ROUTE } from '../lib/handoff-closeout.js'
+import { HANDOFF_CREATE_ROUTE } from '../lib/handoff-create.js'
 import { MODEL_SETTINGS_ROUTE } from '../lib/host.js'
 
 let passed = 0
@@ -50,7 +51,8 @@ function check(name, condition, detail = '') {
 // 七条：模块二 1 + 模块三 2 + 模块八 4（配置 / 项目详情 / 令牌引导 / 收尾动作）。
 // 收尾动作是第 2 段新增的独立路由；它并进 handoff 这个桥位，不新增桥（三桥仍是三桥）。
 const EXPECTED_ROUTES = [REVIEW_ROUTE, REVIEW_BRIDGE_ROUTE, MODEL_SETTINGS_ROUTE,
-  HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE, HANDOFF_CLOSEOUT_ROUTE]
+  HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE, HANDOFF_CLOSEOUT_ROUTE,
+  HANDOFF_CREATE_ROUTE]
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-limbs-bridge-'))
 
@@ -125,10 +127,10 @@ check('但工具照常注册（插件本体没被拖下水）',
   lateCtx.registered.tools.join(','))
 
 lateCtx.lateWebServer(lateServer)
-check('webServer 出现后回调补跑，六条路由全部注册',
+check('webServer 出现后回调补跑，七条路由全部注册',
   EXPECTED_ROUTES.every((route) => lateRoutes.includes(route)),
   `got ${lateRoutes.join(',')}`)
-check('路由数量正好是预期的六条（没有重复、没有漏）',
+check('路由数量正好是预期的七条（没有重复、没有漏）',
   lateRoutes.length === EXPECTED_ROUTES.length, `got ${lateRoutes.length}`)
 
 // ════════════════════════════════════════════════════════════════════
@@ -146,7 +148,7 @@ const earlyCtx = makeCtx({ withInject: true, webServer: earlyServer })
 let earlyThrew = false
 try { apply(earlyCtx) } catch (error) { earlyThrew = true; console.log('  apply 抛错:', String(error)) }
 check('webServer 已在时 apply 不抛错', !earlyThrew)
-check('六条路由当场注册齐',
+check('七条路由当场注册齐',
   EXPECTED_ROUTES.every((route) => earlyRoutes.includes(route)) && earlyRoutes.length === EXPECTED_ROUTES.length,
   `got ${earlyRoutes.join(',')}`)
 // index 注入监听：模块三（复盘）与模块八（项目）**各挂一份**，共两份 ——
@@ -191,7 +193,7 @@ const legacyCtx = makeCtx({ withInject: false, webServer: legacyServer })
 let legacyThrew = false
 try { apply(legacyCtx) } catch { legacyThrew = true }
 check('没有 ctx.inject 时也不抛错', !legacyThrew)
-check('没有 ctx.inject 时靠 ctx.get 照样挂上六条',
+check('没有 ctx.inject 时靠 ctx.get 照样挂上七条',
   EXPECTED_ROUTES.every((route) => legacyRoutes.includes(route)),
   `got ${legacyRoutes.join(',')}`)
 
@@ -202,7 +204,8 @@ const recorder = createHostStatusRecorder(earlyCtx, { file: join(home, 'probe-st
 recorder.setWebServer('active')
 recorder.record('review', { status: 'mounted', routes: [REVIEW_ROUTE, REVIEW_BRIDGE_ROUTE] })
 recorder.record('modelSettings', { status: 'mounted', routes: [MODEL_SETTINGS_ROUTE] })
-recorder.record('handoff', { status: 'mounted', routes: [HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE, HANDOFF_CLOSEOUT_ROUTE] })
+recorder.record('handoff', { status: 'mounted', routes: [HANDOFF_CONFIG_ROUTE, HANDOFF_PROJECT_ROUTE, HANDOFF_BRIDGE_ROUTE, HANDOFF_CLOSEOUT_ROUTE,
+  HANDOFF_CREATE_ROUTE] })
 const snap = recorder.snapshot()
 check('版本字段正确', snap.version === HOST_STATUS_VERSION)
 check('webServer 记成 active', snap.webServer === 'active', String(snap.webServer))
@@ -216,11 +219,12 @@ check('记下了真实路由名',
   && snap.bridges.modelSettings.routes.includes(MODEL_SETTINGS_ROUTE)
   && snap.bridges.handoff.routes.includes(HANDOFF_CONFIG_ROUTE),
   JSON.stringify(snap.bridges))
-// 第 2 段：handoff 桥位现在带四条（含收尾动作那条）——
+// 第 2/4 段：handoff 桥位现在带五条（配置 / 详情 / 引导 / 收尾 / 新建）——
 // 曾经的坑是「record 之后才 push」，诊断里永远少一条，排查会误判成没挂上。
-check('诊断里的 handoff 桥位带上了收尾路由（四条）',
-  snap.bridges.handoff.routes.length === 4
-  && snap.bridges.handoff.routes.includes(HANDOFF_CLOSEOUT_ROUTE),
+check('诊断里的 handoff 桥位带上了收尾 + 新建路由（五条）',
+  snap.bridges.handoff.routes.length === 5
+  && snap.bridges.handoff.routes.includes(HANDOFF_CLOSEOUT_ROUTE)
+  && snap.bridges.handoff.routes.includes(HANDOFF_CREATE_ROUTE),
   JSON.stringify(snap.bridges.handoff.routes))
 await recorder.flush()
 const probe = await readFile(join(home, 'probe-status.json'), 'utf8').catch(() => '')

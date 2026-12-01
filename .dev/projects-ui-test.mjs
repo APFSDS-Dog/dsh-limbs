@@ -351,11 +351,24 @@ function makeStore(options = {}) {
   check('页脚「来自工作区登记」', text.includes('来自工作区登记'))
   check('卡片网格用 pgrid（断点交给 CSS）', allByClass(view, 'pgrid').length === 1)
   check('本机 3 个项目不出搜索框（设计稿 >6 才出）', hosts(view, 'input').length === 0)
-  check('「新建项目」入口在（第 1 段未接线 → 置灰 + 原因）',
-    text.includes('新建项目') && allByClass(view, 'newbtn')[0]?.props?.disabled === true,
-    String(allByClass(view, 'newbtn')[0]?.props?.disabled))
-  check('置灰原因写明是第 2 段', String(allByClass(view, 'newbtn')[0]?.props?.title ?? '').includes('第 2 段'),
-    String(allByClass(view, 'newbtn')[0]?.props?.title))
+  // 头部现在并排两个入口：次「登记新工作区」（ghost）+ 主「+ 新建项目」。
+  // 断言按类分开取，不能再用「第一个 newbtn」——那是次按钮。
+  const createBtn = allByClass(view, 'newbtn')
+    .find((node) => classesOf(node).includes('btn--primary'))
+  const openBtn = allByClass(view, 'newbtn')
+    .find((node) => classesOf(node).includes('newbtn--ghost'))
+  check('「新建项目」入口在', text.includes('新建项目') && createBtn !== undefined,
+    String(createBtn?.props?.disabled))
+  check('「登记新工作区」入口在', text.includes('登记新工作区') && openBtn !== undefined,
+    String(openBtn?.props?.title))
+  // `pluginCtx: undefined` = 这个宿主没有目录选择器 → 两个入口都该置灰并写明原因，
+  // 不许「看着能点、点了没反应」。能点的样子在 `.dev/projects-open-test.mjs` 里验。
+  check('宿主没目录选择器时两个入口都置灰',
+    createBtn?.props?.disabled === true && openBtn?.props?.disabled === true,
+    `${createBtn?.props?.disabled} / ${openBtn?.props?.disabled}`)
+  check('置灰原因写的是「没有目录选择器」而不是排期说明',
+    String(createBtn?.props?.title ?? '').includes('目录选择器'),
+    String(createBtn?.props?.title))
 
   // 点卡片 → 进二级页（不跳页）+ 记 lastUsedAt
   calls.length = 0
@@ -394,7 +407,7 @@ log('== 空态 ①：无项目')
   check('标题「还没有任何工作区」', text.includes('还没有任何工作区'))
   check('说明提到新建会生成 .dsh/handoff.yaml', text.includes('.dsh/handoff.yaml'))
   check('主按钮「新建项目」在', text.includes('新建项目'))
-  check('次入口「打开已有目录」在', text.includes('打开已有目录'))
+  check('次入口「登记新工作区」在', text.includes('登记新工作区'))
   check('空态不给假卡片（宁可空不撑满）', allByClass(view, 'pcard').length === 0)
   check('空态时顶部让位：不重复出现第二个「新建项目」',
     allByClass(view, 'newbtn').length === 0, String(allByClass(view, 'newbtn').length))
