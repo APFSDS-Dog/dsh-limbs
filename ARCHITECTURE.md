@@ -41,25 +41,67 @@
 > 这是新人（和 AI）理解工程最快的一张图。
 
 ```
-lib/xxx  →  （加载 / 导入）  →  （运行期结构）  →  （使用方）
+lib/host.js   apply()
+  → mountHandoff(ctx)                          // 模块七：工具 + agent/pre-step 装配器；不碰 webServer，先挂
+  → ctx.inject(['webServer'], mountWeb)        // webServer 晚到，用 inject 等它，不在 apply() 里当场 get
+      → createModelSettingsBridge / createReviewStore / createHandoffConfigBridge
+      → createCloseoutBridge / createCreateBridge 的 routes 并进既有 handoff 桥位
+      → 挂载结果由 host-status.js 落盘：<DSH_HOME>/dsh-limbs/host-status.json
+
+lib/client.js  apply()
+  → 读 index 注入的全局对象 __DSH_LIMBS_HANDOFF__ / __DSH_LIMBS_REVIEW__
+    （Host 侧由 handoff-config.js / review-store.js 经 webserver/index-inject 推 kind: 'global' 一行，
+      桌面端不经过 tapIndex，所以两条通道都要有）
+  → slots.inject(...) 注册座位 / 侧栏页 / 设置分区（hook 无条件调用）
+  → 用户动作 → fetch('/limbs/*')（带令牌 + 同源校验）→ Host 侧上面那些 serveXxx
+  → JSON 回页面 → 渲染
+
+模块七两条链路，方向相反、落点不同
+  ① 读 → 注入（每个 turn 都跑，纯只读）
+     PROJECT_PROGRESS.md + Docs/devlog/ + PROJECT_STATUS.md
+       → readHandoffInputs → composeHotLayer
+       → createHandoffAssembler → ctx.on('agent/pre-step')
+       → 注入一条 kind = HANDOFF_HOT_LAYER_KIND 的用户消息（**不占用** system prompt 区段）
+  ② 写 → 收尾（只有口令 + 令牌齐了才真写，四道闸见 §七 红线 11 / 16）
+     Client 点「收尾」→ POST /limbs/handoff-closeout → handoff-actions.runCloseout
+       → commitHandoff：算 id → 拼 devlog 与账行 → 先 git add（stageForCheck）→ 跑自检
+       → 过了才落盘；没过 rollbackWrite + unstageAfterRollback
 ```
 
 **单一源在哪**：
 
 | 事实 | 唯一源 | 不许在别处复述 |
 |---|---|---|
-| （填：如数值表） | `lib/…` | 文档里不抄数字，只给指针 |
-| （填） | （填） | （填） |
+| `/limbs/*` 每条路由的名字 | 各管自己的那几个常量：`handoff-config.js` 的 `HANDOFF_CONFIG_ROUTE` / `HANDOFF_PROJECT_ROUTE` / `HANDOFF_CLOSEOUT_ROUTE` / `HANDOFF_CREATE_ROUTE` / `HANDOFF_BRIDGE_ROUTE` · `host.js` 的 `MODEL_SETTINGS_ROUTE` · `review-store.js` 的 `REVIEW_ROUTE` / `REVIEW_BRIDGE_ROUTE` | `handoff-closeout.js` / `handoff-create.js` 只 `export { … }` **重导出**，绝不写第二份字面量；`client.js` 里那几条字符串只是旧 Host 桥接缺字段时的兜底值，**不是**路由真源 |
+| 模块七 / 模块八配置的键与默认值 | `handoff.js` 的 `DEFAULT_HANDOFF_CONFIG`（值）+ `handoff-config.js` 的 `HANDOFF_CONFIG_KEYS`（键清单） | 界面文案只说「要 / 不要」，不抄默认数值；`PUT` 只收补丁，别按默认值重算 |
+| 新建项目的模板内容 | `handoff-create.js` 的 `buildProjectTemplate()`（**纯函数**） | Client 侧不再写一份模板；`templateProgressMarkdown()` 只从它取内容 |
+| 账行的列序 / 状态词 / 滑窗行数 | `handoff.js` 的 `LEDGER_COLUMNS` / `LEDGER_STATUSES` / `LEDGER_RECENT_LIMIT` 与 `renderLedgerRow()` | 模板、解析、校验三处全引用它（`handoff-create.js` 的首行也只调 `renderLedgerRow`），不在别处抄一份列名 |
+| 跨项目技能 | `assets/skills/<proj-xxx>/SKILL.md` | 任何项目的 `.dsh/skills/` 都不许拷一份；用户级 `~/.dsh/skills` 是**覆盖**用的，不是第二真源 |
+| 插件状态文件 | 全部落在 `<DSH_HOME>/dsh-limbs/` 一层：`model-settings.json`（模块二档位）、`handoff-tokens.json`（模块七令牌）、`defaults.yaml`（全局默认层）、`reviews/`（模块三报告）、`host-status.json`（三桥诊断） | 文档只给路径形状，不写绝对路径；`host-status.json` 不是新真源 —— 桥位名仍由 `HOST_BRIDGES` 给 |
+| 模块二档位枚举 | `lib/model-management/levels.js` 的 `REASONING_LEVELS` / `DEFAULT_SETTINGS` / `mapLegacyReasoning` | `client.js` 的 `MM_FALLBACK_LEVELS` 只用于 **Host 缺席时降级**，离线测试逐项比对两份，防漂移 |
+| Host 三桥的桥位清单 | `host-status.js` 的 `HOST_BRIDGES`（三个固定桥位） | `host.js` 只按名 `status.record(...)`；新路由**并进**既有桥位，不新增桥位 |
+| 复盘报告的保留策略 | `review-store.js` 的 `REVIEW_KEEP_COUNT` / `REVIEW_KEEP_DAYS` | 清理只在 `pruneReviewReports` 里做，界面不写第二份天数 |
 
 ---
 
 ## 三、目录与文件结构约束
 
-| 目录 | 装什么 | 平铺还是分模块 |
+| 目录 | 结构约束 | 平铺还是分模块 |
 |---|---|---|
-| （填） | （填） | （填） |
+| `lib/` | **平铺**：`host.js` · `host-status.js` · `handoff.js` · `handoff-config.js` · `handoff-closeout.js` · `handoff-actions.js` · `handoff-create.js` · `review-store.js` · `skills.js` · `client.js` 全部直接躺在 `lib/` 根，之间只用相对路径 `./x.js` 互相 import。**唯一的子目录**是 `lib/model-management/`，里面只放 `levels.js`（纯数据 + 纯函数） | 平铺 + 一个专用子目录 |
+| `lib/model-management/` | **只放纯数据 / 纯函数**，不许 import 任何运行时包、不许碰 IO —— 离线测试直接 import 它逐项核对 | 一个文件，不许再套子目录 |
+| `lib/client.js` | Client 半边**只能有一个文件**：`dsh.client` 没有 entry 字段，浏览器侧 `require` 只认已注册的包名。**不许另开 `<x>.client.js` 再 import**，新界面在同一个文件里新开一节 + 新 `<style id>` | 单文件，按节（section）分隔 |
+| `.dev/` | 离线测试 `.mjs`（`ELECTRON_RUN_AS_NODE=1` 跑）+ 只读排查脚本，**入库**（只忽略 `node_modules/`）。README 与各脚本自己的输出是测试清单的真源 | 平铺，一个测试一个文件 |
+| `tools/` | 真机操作 / 造临时靶子 / 诊断脚本（`.ps1` / `.mjs` / `.py`），**入库**；不进发布包 | 平铺 |
+| `assets/` | **随包发布的数据**，目前只有 `assets/skills/`（每个技能一个 `<proj-xxx>/SKILL.md`）。`package.json` 的 `files` 必须含 `"assets"` | 一个技能一个目录 |
+| `Docs/` | 文档（含随包发布的插件文档）；文档归属与登记规则**见 `DOCS_LAYOUT.md`**，本节不管 | 按 `DOCS_LAYOUT.md` |
+| `locale/` | 插件条目多语言（`zh.json` / `en.json`），经 `package.json` 的 `exports` 里的 `./locale/*.json` 对外 | 平铺，一门语言一个文件 |
+| `.dsh/` | 项目级配置（`handoff.yaml` = 模块七真写闸）。**只忽略 `handoff.yaml` 这一份**，不是整目录 —— `write: true` 一旦入库就等于「默认允许真写」，别人 clone 下来直接能改台账 | 单文件忽略 |
+| `shots/` · `_tmp/` | 真机证据图 · 草稿与临时产物 | ✅ 忽略 |
 
-> 🔑 **`Source/`（或等价目录）保持平铺** 这类硬约束要写在这里，否则半年后必然长出子目录套子目录。
+> 🔑 **`lib/` 保持平铺** —— 这是本工程的硬约束，否则半年后必然长出子目录套子目录。
+> 新模块**不按模块号建目录**（不建 `lib/module7/`、`lib/m8/`），而是按职责加一个 `lib/<模块>-<动作>.js`，
+> 并在本文件 §三 / §五 各登记一行。真的需要目录时（如 `model-management/`）只允许**一层**，且只放纯数据 / 纯函数。
 
 ---
 
@@ -67,7 +109,17 @@ lib/xxx  →  （加载 / 导入）  →  （运行期结构）  →  （使用�
 
 | 类型 | 前缀 / 风格 | 例子 |
 |---|---|---|
-| （填） | （填） | （填） |
+| 源码文件（Host） | `handoff-<动作>.js` —— 按**职责**切，不按模块号切；一个文件只干一件事 | `handoff-config.js`（配置读写）/ `handoff-closeout.js`（收尾 HTTP）/ `handoff-actions.js`（收尾动作）/ `handoff-create.js`（新建 HTTP） |
+| 源码文件（通用） | 全小写 + `-` 连接；`review-store.js` / `host-status.js` / `skills.js` 这类「名词 + 名词」只表示一个职责，不表示层级 | `lib/host.js` · `lib/client.js` · `lib/review-store.js` |
+| 导出常量 | 全大写 + `_` 连接，**名字里带出处**；路由常量统一以 `_ROUTE` 结尾 | `LEDGER_COLUMNS` / `HANDOFF_CONFIG_ROUTE` / `MODEL_SETTINGS_ROUTE` / `REVIEW_KEEP_COUNT` |
+| Client 文案表 | 大写 `M8` 常量对象，中文文案**集中一处**，键用小写开头（`title` / `closeout`） | `M8.title` / `M8.closeout` / `M8.createHint` |
+| Client 纯函数 | `m8p<动词>` —— **纯函数**，不碰 ctx、不碰网络，好离线测 | `m8pSortProjects` / `m8pDate` / `m8pKb` |
+| Client 域函数 | `m8<动词>` —— **带副作用**或需要 ctx | `m8SessionRunning` / `m8RegisterWorkspace` / `m8Bridge` |
+| Client 组件 | 首字母大写 `M8<名词>`（React 组件），文件名不必单独存在，全在 `client.js` 里 | `M8ProjectsPage` / `M8CloseoutForm` / `M8Modal` |
+| 图标 / 样式 | `M8P_ICONS` / `M8_CSS` / `M8_STYLE_ID` 三者绑定；CSS 类前缀 `m8p-`，模块一用 `.limbs-` —— **两套前缀不许混** | `.m8p-root` / `.limbs-trigger` |
+| 测试文件 | `.dev/<主题>-test.mjs`；主题按被保护的模块或页面命名 | `.dev/handoff-create-test.mjs` / `.dev/projects-open-test.mjs` |
+| 工具脚本 | 动词开头，`tools/<动词>-<对象>.<ext>`；一个脚本只干一件事 | `tools/host-diagnose.ps1` / `tools/reload-window.ps1` |
+| 技能目录 | `proj-<流程>`（kebab-case，与 frontmatter 的 `name` 必须一字不差）；`sb-` 是上一代，不许混装 | `proj-closeout/` / `proj-stage-closeout/` |
 
 **红线**：进入编译 / 构建链的标识符（文件名、模块名、类名、构建配置）**禁中文**；
 `Docs/`、数据表、展示名（DisplayName）**可自由用中文**。
@@ -80,9 +132,11 @@ lib/xxx  →  （加载 / 导入）  →  （运行期结构）  →  （使用�
 
 | 要加什么 | 改哪里 | 不用改哪里 |
 |---|---|---|
-| 新增一条数据 / 一个新条目 | （填：加行 + 加枚举） | 逻辑代码（设计上不该改） |
-| 新增一个行为 | （填） | （填） |
-| 新增一个界面 | （填） | （填） |
+| 一条新的 `/limbs/*` 路由 | ① 在 `handoff-config.js`（或归它管的那个文件）加 `HANDOFF_*_ROUTE` 常量（**唯一源**）② 新文件或既有文件写 `serveXxx` 处理函数 + `createXxxBridge()` ③ `host.js` 的 `mountWeb` 里把 `bridge.routes.push(...xxx.routes)` **并进既有 handoff 桥位** ④ 离线测试断言路由名 | 不用改 `createHandoffConfigBridge` 的注册逻辑；不用新增桥位（`HOST_BRIDGES` 固定三个，`host-status.json` 的 `bridges` 也就三个）；不用改 Client 的桥接兜底值 |
+| 一个新配置项（模块七 / 八） | ① `handoff.js` 的 `DEFAULT_HANDOFF_CONFIG` 加键（默认值）② `handoff-config.js` 的 `HANDOFF_CONFIG_KEYS` 加键（校验白名单）③ `renderGlobalHandoffYaml` / `renderHandoffYaml` / `validateConfigPatch` 跟进 ④ Client 的 `M8` 文案表加标签 | 不用改三级合并逻辑（代码默认 → 全局 `defaults.yaml` → 项目 `.dsh/handoff.yaml`）；不用改 `PUT` 的补丁语义 |
+| 一个新界面（槽位件） | ① `lib/client.js` 里新开一节 + 新 `<style id>`（沿用踩坑录 #7「同 id 先 `remove` 再写」）② 在 `apply()` 里 `ctx.effect(() => slots.inject(...))` ③ **hook 必须无条件调用** —— 早返回会让 hook 顺序随状态变，React 会炸 ④ 侧栏页要分两步注册：先 `sidebarTabs.register`（声明 kind），再 `slots.inject` 给同 id 的正文与标题 | 不用新开 `<x>.client.js`（一个包只认一个 bundle）；不用改 `cordis.patch.yml`（客户端已在 `package.json` 的 `dsh.client` 里声明） |
+| 一个跨项目技能 | 放进 `assets/skills/<proj-xxx>/SKILL.md`（唯一源），frontmatter 的 `name` 必须 kebab-case 且与目录名一致，`description` 必须有 | 不用往任何项目的 `.dsh/skills/` 拷；不用改 `package.json` 的 `files`（已含 `assets`） |
+| 一个新档位（模块二） | ① `lib/model-management/levels.js` 的 `REASONING_LEVELS` 加一项（`id` 必须稳定）② 需要的话补 `mapLegacyReasoning` 的旧值映射 | 不用改 `client.js` 的 `MM_FALLBACK_LEVELS` 里的**数值**（测试会逐项比对两份，漏改会报红）；不用改保存校验的实现 |
 
 ---
 
