@@ -101,6 +101,11 @@ CONFIG = {
     #  技能装进项目级后，那些 SKILL.md 会被当成「项目文档」扫进引用检查与体积检查，
     #  症状是"扫描文档数莫名变多"、以及技能内部引用被报悬空。
     'skip_dirs': {
+        # 2026-12-02：`_tmp/` 是随手丢草稿的临时目录（已 gitignore），不是文档。
+        # 实测坑：草稿里写核对判据这类句子时，反引号里常出现以 `.md` 结尾的路径
+        # （如 ``git show HEAD:PROJECT_STATUS.md``），扫进来必被判成「悬空引用」
+        # —— 那不是在守文档体系，是在逼人改草稿措辞。故整体跳过。
+        '_tmp',
         '_delivery', '_archive', '_logs', '_packaging',
         'node_modules', 'build', 'dist', 'out', 'target',
         'Binaries', 'Intermediate', 'Saved', 'DerivedDataCache',
