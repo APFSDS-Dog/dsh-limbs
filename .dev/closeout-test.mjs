@@ -302,8 +302,11 @@ try {
       { token: 'T', ctx: liveCtx })).json()
     check('桥接把 sessionId 回给页面', body.sessionId === 'session-live-1', JSON.stringify(body.sessionId))
     check('桥接仍然只回令牌 + 路由 + sessionId（不含项目数据）',
+      // `createPath` 是 2026-12-01 新建项目接入时加进桥接的路由名（与 closeoutPath
+      // 同一类：只有路由字符串，不含任何项目数据）。这条断言当时漏了同步，
+      // 于是一直红着 —— 期望清单补上它，被测行为一个字没改。
       JSON.stringify(Object.keys(body).sort())
-        === JSON.stringify(['closeoutPath', 'configPath', 'ok', 'projectPath', 'sessionId', 'token']),
+        === JSON.stringify(['closeoutPath', 'configPath', 'createPath', 'ok', 'projectPath', 'sessionId', 'token']),
       JSON.stringify(Object.keys(body)))
     const ghost = await (await serveHandoffBridge(req('?session=session-ghost'),
       { token: 'T', ctx: liveCtx })).json()
