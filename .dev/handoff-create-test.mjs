@@ -407,6 +407,11 @@ log('== source hygiene')
     source.includes('rmdir') && !source.includes('rmSync'))
   check('不递归建整条链（只 mkdir 最后一层）',
     !/mkdir\(\s*root\s*,\s*\{\s*recursive:\s*true\s*\}\s*\)/.test(source))
+  // 表头字面量只许有一份（在 handoff.js）。这里抄一份就会「插进去的表跟解析器认不出同一张表」。
+  check('账表表头没有第二份字面量（引用 handoff.js 的 LEDGER_TABLE_HEADER）',
+    !source.includes("'| id | 标题"), 'handoff-create.js 里出现了表头字面量')
+  check('用的是 handoff.js 导出的表头常量',
+    source.includes('LEDGER_TABLE_HEADER') && source.includes('LEDGER_TABLE_DIVIDER'))
 }
 
 // ── 6. 打包白名单：`files` 必须覆盖 lib/ 下每一个 .js ─────────────────────
@@ -462,6 +467,192 @@ log('== tolerance')
   check('跳过清单里有 PROJECT_PROGRESS.md',
     (result.skipped ?? []).includes('PROJECT_PROGRESS.md'), JSON.stringify(result.skipped))
   check('如实报了几个不相关的原有内容', Number(result.foreign) >= 2, String(result.foreign))
+}
+
+// ── 7. Q12：勾选子集（`files`）───────────────────────────────────────────
+log('== subset (Q12 手动选择文件)')
+{
+  {
+    // 只勾 `.dsh/handoff.yaml`：其余模板文件一个都不许写，`Docs/devlog/` 也不许造。
+    const target = join(freshParent('s1'), 'only-config')
+    const picked = await preflightCreate(target, { now: NOW, files: ['.dsh/handoff.yaml'] })
+    check('子集预检 ok', picked.ok === true, JSON.stringify(picked))
+    check('子集预检只列那一个文件',
+      (picked.files ?? []).filter((file) => file.kind === 'new').map((file) => file.path)
+        .join('|') === '.dsh/handoff.yaml', JSON.stringify(picked.files))
+    check('子集预检不列 Docs/devlog/（没有勾中的文件落在里面）',
+      !(picked.files ?? []).some((file) => file.path === 'Docs/devlog/'),
+      JSON.stringify(picked.files))
+    check('子集预检照旧给出 selectable 全清单',
+      Array.isArray(picked.selectable) && picked.selectable.length === 3,
+      JSON.stringify(picked.selectable))
+
+    const made = await createProject(target, { now: NOW, files: ['.dsh/handoff.yaml'] })
+    check('子集真建成功', made.created === true, JSON.stringify(made))
+    check('子集只写了勾中的那一份', existsSync(join(target, HANDOFF_CONFIG_PATH)))
+    check('子集没写账表', !existsSync(join(target, 'PROJECT_PROGRESS.md')))
+    check('子集没建 Docs/devlog/', !existsSync(join(target, 'Docs', 'devlog')))
+  }
+  {
+    // 勾到模板里没有的路径 → 拒，且不静默忽略（那是界面与模板漂移的信号）。
+    const target = join(freshParent('s2'), 'unknown')
+    const bad = await preflightCreate(target, { now: NOW, files: ['NOT_IN_TEMPLATE.md'] })
+    check('勾了模板里没有的文件 → 拒', bad.ok === false && bad.code === 'files', JSON.stringify(bad))
+    check('拒的理由点名了那个文件', String(bad.reason ?? '').includes('NOT_IN_TEMPLATE.md'),
+      String(bad.reason))
+    check('拒了就不写盘', !existsSync(target))
+  }
+  {
+    // 空数组 = 没勾选 = 全套（不让「勾了 0 个」变成一个静默什么都不做的操作）。
+    const full = await preflightCreate(join(freshParent('s3'), 'all'), { now: NOW, files: [] })
+    check('files: [] 等价于全套',
+      (full.files ?? []).length >= 4 && full.partial === false, JSON.stringify(full.files))
+  }
+}
+
+// ── 8. `seed`：账表为空时补第一行账 ─────────────────────────────────────
+log('== seed ledger (Q12 拷模板初始化)')
+{
+  {
+    // 账表文件存在、有标题说明，但**一行账都没有** → 追加骨架，原有正文一字不动。
+    const target = join(freshParent('q1'), 'no-rows')
+    mkdirSync(target, { recursive: true })
+    const before = [
+      '# 我自己的项目进度',
+      '',
+      '> 自己写的说明，不许被盖掉。',
+      '',
+      '## 一、任务账',
+      '',
+      '| id | 标题 | 状态 | 结论 | 存档 | next |',
+      '|---|---|---|---|---|---|',
+      '',
+      '## 二、待拍板清单',
+      '',
+      '| 编号 | 事项 | 为什么没定 | 选项 + 代价 | 阻塞？ |',
+      '|---|---|---|---|---|',
+      '',
+    ].join('\n')
+    writeFileSync(join(target, 'PROJECT_PROGRESS.md'), before, 'utf8')
+
+    const pre = await preflightCreate(target, { now: NOW, mode: 'seed' })
+    check('seed 预检 ok', pre.ok === true, JSON.stringify(pre))
+    check('seed 预检说只有 PROJECT_PROGRESS.md 会动',
+      (pre.files ?? []).map((file) => file.path).join('|') === 'PROJECT_PROGRESS.md',
+      JSON.stringify(pre.files))
+    check('seed 预检标的是「追加」而不是「新建」',
+      (pre.files ?? [])[0]?.kind === 'append', JSON.stringify(pre.files))
+
+    const made = await createProject(target, { now: NOW, mode: 'seed' })
+    check('seed 真写成功', made.created === true, JSON.stringify(made))
+    check('seed 报明是追加（不是新建）', made.appended === true, JSON.stringify(made))
+    check('seed 认出了表头、锚点定位成功', made.anchored === true, String(made.anchored))
+
+    const after = readFileSync(join(target, 'PROJECT_PROGRESS.md'), 'utf8')
+    check('原有正文一字不少', after.includes('自己写的说明，不许被盖掉。'))
+    check('原有待拍板清单还在', after.includes('| 编号 | 事项 | 为什么没定 | 选项 + 代价 | 阻塞？ |'))
+    check('原有内容前缀完全一致（只插入、不重排）', after.startsWith(before.split('\n').slice(0, 9).join('\n')),
+      after.slice(0, 120))
+    const rows = parseLedgerRows(after)
+    check('补完之后能读出一行账', rows.length === 1, JSON.stringify(rows))
+    check('补进去的账行 id 是当天 + 01', rows[0]?.id === 't-20261201-01', String(rows[0]?.id))
+    // 关键：这一行必须是**六列齐全**的真账行，否则收尾照样找不到锚点。
+    check('补进去的是六列账行', (after.match(/^\|\s*`t-20261201-01`/m) ?? []).length === 1)
+
+    // 再跑一次 → 已经有账行了，拒（不是报错，是「不需要」）。
+    const twice = await createProject(target, { now: NOW, mode: 'seed' })
+    check('再 seed 一次被拒（already has rows）',
+      twice.created === false && twice.refusedAt === 'ledger-exists', JSON.stringify(twice))
+    check('拒的理由说了已有几行', String(twice.reason ?? '').includes('1 行'), String(twice.reason))
+  }
+  {
+    // 账表文件**不存在** → 按模板整份建（那本来就是个空项目）。
+    const target = join(freshParent('q2'), 'no-file')
+    mkdirSync(target, { recursive: true })
+    const made = await createProject(target, { now: NOW, mode: 'seed' })
+    check('没有账表文件时 seed 整份建出来', made.created === true, JSON.stringify(made))
+    check('新建模式下 appended 是 false', made.appended === false, JSON.stringify(made))
+    check('建出来的账表能被解析器读出账行',
+      parseLedgerRows(readFileSync(join(target, 'PROJECT_PROGRESS.md'), 'utf8')).length === 1)
+    check('seed 只写了账表，没顺手写别的模板文件',
+      !existsSync(join(target, HANDOFF_CONFIG_PATH)), '不该写 .dsh/handoff.yaml')
+  }
+  {
+    // 表头写法不标准（没有 `## 一、任务账` 也没有标准表头）→ 整段追加，不报错。
+    const target = join(freshParent('q3'), 'weird')
+    mkdirSync(target, { recursive: true })
+    writeFileSync(join(target, 'PROJECT_PROGRESS.md'), '# 只有一行标题\n', 'utf8')
+    const made = await createProject(target, { now: NOW, mode: 'seed' })
+    check('没表头也能补（整段追加）', made.created === true && made.anchored === false,
+      JSON.stringify(made))
+    const text = readFileSync(join(target, 'PROJECT_PROGRESS.md'), 'utf8')
+    check('原有标题还在', text.startsWith('# 只有一行标题'))
+    check('追加完仍能读出账行', parseLedgerRows(text).length === 1)
+  }
+  {
+    // seed 不碰已存在的账表里那行之外的东西 —— 用「已有账行」反证：内容一字不变。
+    const target = join(freshParent('q4'), 'has-rows')
+    mkdirSync(target, { recursive: true })
+    const mine = [
+      '# 已有项目',
+      '',
+      '| id | 标题 | 状态 | 结论 | 存档 | next |',
+      '|---|---|---|---|---|---|',
+      '| `t-20261101-01` | 早就写了 | `done` | 无 | — | — |',
+      '',
+    ].join('\n')
+    writeFileSync(join(target, 'PROJECT_PROGRESS.md'), mine, 'utf8')
+    const refused = await createProject(target, { now: NOW, mode: 'seed' })
+    check('已有账行 → 拒绝', refused.created === false && refused.refusedAt === 'ledger-exists',
+      JSON.stringify(refused))
+    check('拒绝时一个字都没改',
+      readFileSync(join(target, 'PROJECT_PROGRESS.md'), 'utf8') === mine)
+  }
+}
+
+// ── 9. 路由：`mode` / `files` 走请求体，URL 上的 mode 只给 GET ────────────
+log('== route: mode & files')
+{
+  const target = join(freshParent('r1'), 'via-route')
+  mkdirSync(target, { recursive: true })
+  writeFileSync(join(target, 'PROJECT_PROGRESS.md'), '# 空账本\n', 'utf8')
+
+  const getWithMode = await serveHandoffCreate(new Request(
+    `http://127.0.0.1:1234${HANDOFF_CREATE_ROUTE}?path=${encodeURIComponent(target)}&mode=seed`,
+    { method: 'GET', headers: { 'x-limbs-token': TOKEN } },
+  ), { token: TOKEN, now: NOW })
+  const getBody = await getWithMode.json()
+  check('GET ?mode=seed 走 seed 预检', getBody.mode === 'seed', JSON.stringify(getBody))
+
+  const postSeed = await serveHandoffCreate(new Request(
+    `http://127.0.0.1:1234${HANDOFF_CREATE_ROUTE}`,
+    {
+      method: 'POST',
+      headers: { 'x-limbs-token': TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: target, mode: 'seed' }),
+    },
+  ), { token: TOKEN, now: NOW })
+  const seeded = await postSeed.json()
+  check('POST body.mode=seed 走 seed 真写', seeded.created === true && seeded.mode === 'seed',
+    JSON.stringify(seeded))
+
+  // POST 不认 URL 上的 mode：免得「预检按 seed、真建按 create 写全套」。
+  const target2 = join(freshParent('r2'), 'url-mode-ignored')
+  mkdirSync(target2, { recursive: true })
+  writeFileSync(join(target2, 'PROJECT_PROGRESS.md'), '# 空账本\n', 'utf8')
+  const postUrlMode = await serveHandoffCreate(new Request(
+    `http://127.0.0.1:1234${HANDOFF_CREATE_ROUTE}?mode=seed`,
+    {
+      method: 'POST',
+      headers: { 'x-limbs-token': TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: target2 }),
+    },
+  ), { token: TOKEN, now: NOW })
+  const urlModeBody = await postUrlMode.json()
+  check('POST 忽略 URL 上的 mode（只认请求体）', urlModeBody.mode === 'create',
+    JSON.stringify(urlModeBody))
+  check('于是它按 create 补了模板里缺的那两份',
+    existsSync(join(target2, HANDOFF_CONFIG_PATH)), '没写 .dsh/handoff.yaml')
 }
 
 log('== summary')
