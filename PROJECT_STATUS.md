@@ -5,7 +5,7 @@
 > 这个任务做了什么 → `Docs/devlog/`
 > 怎么跑起来 → `README.md`
 >
-> 最后核对：2026-12-02（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
+> 最后核对：2026-12-03（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
 > `check_docs.py` 会守这一行：日期早于本文件最后一次 git 提交时给 ⚠️，写坏成非 `YYYY-MM-DD` 则报红。
 
 ---
@@ -48,19 +48,19 @@
 > ⚠️ 本小节**是唯一允许写具体数字的地方** —— 因为它标了核对日期，是"**当时的事实**"，不是永久断言。
 > 每次核对**重写整节**，不要追加（追加必腐坏）。
 
-**核对日期：2026-12-02**
+**核对日期：2026-12-03**
 
 | 项 | 实测值 | 怎么核的 |
 |---|---|---|
 | JS 源文件 | `lib/` 平铺 10 个（+ `lib/model-management/1` 个 = 递归 11） | `Get-ChildItem lib -File` / `-Recurse -Filter *.js` |
 | JS 工具脚本 | `tools/` 2 个（`.mjs`：选择器渲染回归 + 收尾验收靶子） | `Get-ChildItem tools -Filter *.mjs` |
-| PowerShell 工具 | 14 个（真机操作 / 造临时靶子 / 诊断） | `Get-ChildItem tools -Filter *.ps1` |
+| PowerShell 工具 | 15 个（真机操作 / 造临时靶子 / 诊断） | `Get-ChildItem tools -Filter *.ps1` |
 | Python 工具 | 1 个（`tools/compare.py`，并排对比图） | `Get-ChildItem tools -Filter *.py` |
 | 随包技能 | `assets/skills/` 6 个 `proj-*`（模块九注册进 `ctx.skills`） | `Get-ChildItem assets\skills -Directory` |
 | 文档数 | **不写死** —— 以 `check-docs.ps1` 的「扫描文档: N 份」为准 | `pwsh -File ./check-docs.ps1` |
 | 文档自检 | **全绿，无跳过项**（技能已随包装上，不再有「未安装跳过」） | 同上 —— ⚠️ **不能用 `python check_docs.py`**，本机 `python` 是 WindowsApps 占位桩；**项数以脚本输出为准，不写死** |
 | 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；`peerDependencies` 只有 **`@deepseek-ai/schemastery`（`>=3.18.2`，`peerDependenciesMeta` 标 `optional: true`，模块三 Host Config 用）** 一项。`react` / `cordis` 由宿主注入，**不在 peer 声明里** | `package.json` 的 `peerDependencies` / `peerDependenciesMeta` |
-| 离线测试 | **不写死套数与条数** —— 模型管理 / UI 壳 / 复盘 / **复盘落盘** / **落点冒烟** / 设置跳转 / 窗口交接 / 模块八配置 / 模块八一级页 / 模块八二级页 / **模块八新建项目** / **模块八登记新工作区** / **Host 三桥挂载** / **模块九技能**，另有选择器回归；清单与条数都以 `README.md` §开发 与各脚本自己的输出为准 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
+| 离线测试 | **不写死套数与条数** —— 模型管理 / UI 壳 / 复盘 / **复盘落盘** / **落点冒烟** / 设置跳转 / 窗口交接 / 模块八配置 / 模块八一级页 / 模块八二级页 / **模块八新建项目** / **模块八初始化三入口** / **模块八登记新工作区** / **Host 三桥挂载** / **模块九技能**，另有选择器回归；清单与条数都以 `README.md` §开发 与各脚本自己的输出为准 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
 | `/limbs/*` 路由 | **八条**（档位 1 / 复盘 2 / 交接 5），三个桥位（`modelSettings` / `review` / `handoff`）各登记各的；真机以 `<DSH_HOME>/dsh-limbs/host-status.json` 的 `bridges` 为准；源码以 `lib/*.js` 里 `export const …ROUTE = '/limbs/…'` 的常量为准（`lib/client.js` 里的同名路径串是客户端回退默认值，不新增路由） | 同上文件；`tools/host-diagnose.ps1` |
 ---
 
