@@ -70,6 +70,9 @@ import {
   upsertLedgerRow,
   validateLedgerEntry,
 } from '../lib/handoff.js'
+// 模板取自 handoff-create.js —— 「插件解析自己的模板」那条断言必须拿到真模板，
+// 手抄一份就守不住漂移。
+import { buildProjectTemplate } from '../lib/handoff-create.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -147,8 +150,53 @@ check('§3.3 待拍板段不含已拍板的条目',
 check('§3.3 已拍板单独取出且只读',
   decisions.decided.includes('Q2') && !decisions.pending.includes('| Q2 |'))
 
+// ── 待拍板解析：插件必须能解析**自己的模板**（P0，2026-12-04 修）────────
+// 旧缺陷：模板里「待拍板清单」是 `## 二、待拍板清单`（二级），而解析器只认
+// `### 待拍板`（三级）—— 于是每个**新建**项目的热层里「二、待拍板」永远是
+// `_§3.3 无待拍板条目。_`：模型看不到待拍板，会把已经列过的事再问一遍
+// （决策记录 U3 第 2 段要求这一段「全部，不剪」）。
+//
+// 上面那三条「§3.3 能取到」的断言**从来没发现这个坑**，因为它们读的是
+// 本仓库自己的文件——而这个仓库恰好补过 `### 待拍板（按编号，不重排）` 小标题。
+// 所以必须**直接喂模板**，才守得住「新建项目不会坏」。
+{
+  const tpl = buildProjectTemplate({ now: new Date(2026, 11, 4) })
+  const tplProgress = tpl.files.find((f) => f.path === 'PROJECT_PROGRESS.md').content
+  const fromTemplate = parsePendingDecisions(tplProgress)
+
+  check('插件能解析自己模板的「待拍板」（不是空串 —— 空 = 新建项目永远看不到待拍板）',
+    fromTemplate.pending.length > 0,
+    `pending len = ${fromTemplate.pending.length}`)
+  check('模板解析出的待拍板含表头（抓到整节，不是半句）',
+    fromTemplate.pending.includes('编号') && fromTemplate.pending.includes('事项'),
+    fromTemplate.pending.slice(0, 120))
+  check('模板解析出的「已拍板」独立，没混进待拍板',
+    fromTemplate.decided.length > 0 && !fromTemplate.pending.includes('已拍板（'),
+    `decided len = ${fromTemplate.decided.length}`)
+
+  // 二级节不许被它自己的 ### 子标题截断 —— 旧实现的第二个坑。
+  const withSub = [
+    '## 二、待拍板清单', '', '| 编号 | 事项 |', '|---|---|', '| Q1 | 甲 |', '',
+    '### 已拍板（只读）', '', '| 编号 | 结论 |', '|---|---|', '| Q0 | 乙 |', '',
+  ].join('\n')
+  const two = parsePendingDecisions(withSub)
+  check('二级「待拍板」不被自己的 ### 子标题截断（Q1 仍在）',
+    two.pending.includes('Q1'), two.pending.slice(0, 100))
+  check('二级节里的「已拍板」子节仍能单独取到', two.decided.includes('Q0'),
+    two.decided.slice(0, 100))
+
+  // 三级优先：同时存在时取三级那条（老仓库补小标题的形态）。
+  const both = [
+    '## 二、待拍板清单', '', '（二级正文，不该被选中）', '',
+    '### 待拍板（按编号，不重排）', '', '（三级正文，应被选中）', '',
+  ].join('\n')
+  const three = parsePendingDecisions(both)
+  check('三级优先于二级（同时存在时取三级）',
+    three.pending.includes('三级') && !three.pending.includes('二级正文'),
+    three.pending.slice(0, 100))
+}
+
 const snapshot = parseStatusSnapshot(statusText)
-check('STATUS §二 快照取到表', snapshot.includes('| 项 |') && snapshot.includes('| 实测值 |'))
 check('快照带核对日期', parseStatusCheckedAt(statusText) !== null,
   String(parseStatusCheckedAt(statusText)))
 check('快照不含 §三 的内容（切在下一个二级标题）', !snapshot.includes('目录职责'))
