@@ -16,3 +16,8 @@ _tmp/
 # `write: true` 一旦入库 = 默认允许真写，别人 clone 下来直接能改台账。
 # 所以整份不入库。示例见 Docs/design/MODULE7-HANDOFF.md §5.6。
 /.dsh/handoff.yaml
+
+# ⚠️ 与上面相反：`.dsh/limbs-rules.md`（插件规则，Q17）**必须入库**。
+# 它是团队共享的硬规则，跟 `.dsh/skills` 同理 —— 不进 git，换个 clone 就丢。
+# 两条规则挨着放，就是为了让「哪个要挡、哪个要放」一眼看清。
+!/.dsh/limbs-rules.md

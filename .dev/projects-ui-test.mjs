@@ -225,11 +225,13 @@ const tabTitles = (registry.get('sidebar.right.pane.tab.title') || []).map((opti
 check('两个右栏 tab 标题都注册了',
   tabTitles.includes('dsh-limbs') && tabTitles.includes('dsh-limbs-projects'),
   JSON.stringify(tabTitles))
-check('模块八不再占用左栏 sidebar.panellist',
-  !(registry.get('sidebar.panellist') || []).some((options) => options.id === 'limbs-projects'),
+// Q19（2026-12-04 拍板）：左栏图标与 main 宽页都加回来了。
+// 理由是右侧栏没有会话就不渲染 —— 只留右栏 tab 等于「必须先进对话才能进项目管理」。
+check('模块八左栏 sidebar.panellist 入口已恢复（Q19）',
+  (registry.get('sidebar.panellist') || []).some((options) => options.id === 'limbs-projects'),
   JSON.stringify((registry.get('sidebar.panellist') || []).map((options) => options.id)))
-check('模块八不再注册 main 主区面板',
-  !(registry.get('main') || []).some((options) => options.key === 'limbs-projects'),
+check('模块八 main 宽页已注册（Q19）',
+  (registry.get('main') || []).some((options) => options.key === 'limbs-projects'),
   JSON.stringify((registry.get('main') || []).map((options) => options.key)))
 check('会话标题行有「项目」入口（与「复盘」同排）',
   (registry.get('conversation.session.header.utilities') || []).some(

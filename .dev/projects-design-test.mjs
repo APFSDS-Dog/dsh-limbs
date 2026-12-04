@@ -368,8 +368,14 @@ check('① 状态行：最近收尾 id（最后一条有冷存档的账行）', 
 check('① 自检：没有记录显示「自检未跑过」', text.includes('自检未跑过'))
 check('① 自检：**没有**默认给「自检通过」', !text.includes('自检通过'))
 
-check('② 五层都在',
-  ['规则层', '现状层', '任务层', '过程层', '知识层'].every((name) => text.includes(name)),
+// Q20（2026-12-04 拍板）：① 更名「项目规则」，② 「项目现状」，③ 「项目任务」。
+// ④⑤ 没改名，仍是「过程层」「知识层」。
+check('② 五层都在（①②③ 用新名字：项目规则 / 项目现状 / 项目任务）',
+  ['项目规则', '项目现状', '项目任务', '过程层', '知识层'].every((name) => text.includes(name)),
+  text.slice(0, 300))
+// 旧名不能再出现 —— 改名只改一半是最难查的漂移。
+check('② 旧层名已彻底不存在（规则层 / 现状层 / 任务层）',
+  !['规则层', '现状层', '任务层'].some((name) => text.includes(name)),
   text.slice(0, 300))
 // 每层说明文字与设计稿一字不差（§3 表格原话）
 check('② 层说明：规则层', text.includes('项目指令，模型每次开工必读'))
@@ -387,10 +393,19 @@ textOf(view).slice(0, 200))
 check('② 知识层两个目录入口', allByClass(view, 'docrow').length === 2,
   String(allByClass(view, 'docrow').length))
 check('② 知识层目录带份数', text.includes('Docs/design/') && text.includes('Docs/tech/'))
-check('② 三层文件行都有 [看] 和 [打开]',
+// Q16 / Q20（2026-12-04 拍板）：行内第二个按钮从「打开」改成「编辑」，
+// 并且 ①②③ 三层改成合并行 —— 合并后按钮仍在这三行里，数量不变。
+check('② 三层文件行都有 [看] 和 [编辑]',
   allByClass(view, 'lk').filter((node) => node.props.children === '看').length >= 3
-  && allByClass(view, 'lk').filter((node) => node.props.children === '打开').length >= 3,
+  && allByClass(view, 'lk').filter((node) => node.props.children === '编辑').length >= 3,
   String(allByClass(view, 'lk').length))
+check('② 旧按钮文案「打开」已经不存在（与 Q16 改名一致）',
+  allByClass(view, 'lk').filter((node) => node.props.children === '打开').length === 0,
+  String(allByClass(view, 'lk').length))
+// Q20：合并行的存在本身就是本轮要的形态 —— 三层各一条 mrow，且不再有独立的 lhead。
+check('② ①②③ 是合并行（mrow ×3），不再是「层头 + 文件行」两段',
+  allByClass(view, 'mrow').length === 3,
+  `mrow=${allByClass(view, 'mrow').length}`)
 
 check('③ 动作区：主按钮是「收尾」', text.includes('收尾'))
 check('③ 动作区：次按钮「收尾并提交」', text.includes('收尾并提交'))
@@ -478,19 +493,20 @@ log('== [在系统里打开]')
   const openView = render(T.LimbsProjectDetailPage, {
     store: openedStore.store, state: openedStore.store.getSnapshot(), pluginCtx: fakeCtx,
   })
-  const openButton = allByClass(openView, 'lk').find((node) => node.props.children === '打开')
-  check('[打开] 按钮存在且可点', openButton !== undefined && openButton.props.disabled !== true)
+  const openButton = allByClass(openView, 'lk').find((node) => node.props.children === '编辑')
+  check('[编辑] 按钮存在且可点（Q16：原「打开」改名，行为不变）',
+    openButton !== undefined && openButton.props.disabled !== true)
   openButton.props.onClick()
   await new Promise((resolve) => setTimeout(resolve, 0))
-  check('[打开] 调的是官方 session.openWorkspacePath', opened.length === 1, JSON.stringify(opened))
-  check('[打开] 传的是绝对路径',
+  check('[编辑] 调的是官方 session.openWorkspacePath', opened.length === 1, JSON.stringify(opened))
+  check('[编辑] 传的是绝对路径',
     String(opened[0]).replace(/\//g, '\\') === 'D:\\Projects\\example-repo\\AGENTS.md', String(opened[0]))
 
   const noDesktop = render(T.LimbsProjectDetailPage, {
     store: openedStore.store, state: openedStore.store.getSnapshot(), pluginCtx: undefined,
   })
-  const disabledOpen = allByClass(noDesktop, 'lk').filter((node) => node.props.children === '打开')
-  check('宿主没桌面能力时 [打开] 置灰',
+  const disabledOpen = allByClass(noDesktop, 'lk').filter((node) => node.props.children === '编辑')
+  check('宿主没桌面能力时 [编辑] 置灰',
     disabledOpen.length > 0 && disabledOpen.every((node) => node.props.disabled === true))
 }
 
@@ -864,21 +880,100 @@ log('== 不回归')
   check('模块三 Limbs 配置页仍在（limbs）', ids('settings.section').includes('limbs'))
   check('模块三复盘标题行入口仍在（limbs-review）',
     ids('conversation.session.header.utilities').includes('limbs-review'))
-  // 第 2 段：模块八从 main 主区搬到右侧栏 tab —— 这两条断言跟着改，
-  // 但仍然要守「不碰左栏 panellist / 不碰 main」这条不回归边界。
-  check('模块八不再占左栏 panellist（搬去右栏了）',
-    !ids('sidebar.panellist').includes('limbs-projects'),
+  // Q19（2026-12-04 拍板）：左栏图标**加回来了**，main 宽页也注册了 ——
+  // 因为右侧栏没有会话就不渲染，否则「必须先进对话才能进项目管理」。
+  // 三条入口并存，且同一个 store：左栏（不依赖会话）+ 标题行按钮 + 右栏 tab。
+  check('模块八左栏 panellist 入口已恢复（Q19）',
+    ids('sidebar.panellist').includes('limbs-projects'),
     JSON.stringify(ids('sidebar.panellist')))
-  check('模块八不再注册 main 主区面板',
-    !ids('main').includes('limbs-projects'),
+  check('模块八 main 宽页已注册（Q19）',
+    ids('main').includes('limbs-projects'),
     JSON.stringify(ids('main')))
-  check('模块八的右栏 tab body 已注册',
+  check('模块八的右栏 tab body 仍注册（两条路并存，不是替换）',
     (registry.get('sidebar.right.pane.tab') ?? []).some(
       (options) => options.key === T.M8_PROJECTS_ID),
     JSON.stringify((registry.get('sidebar.right.pane.tab') ?? []).map((options) => options.key)))
   check('模块八没往 settings.section 塞格子',
     (registry.get('settings.section') ?? []).length === 2,
     String((registry.get('settings.section') ?? []).length))
+}
+
+// ── Q21：接策划 = 技能 + 入口各一半（插件只给可复制的提示词）──────────
+{
+  // ① 提示词本身要能落地成「先拆解再动手」的指令，并且点名技能。
+  const prompt = T.M8.intakePrompt
+  check('接策划提示词点名 proj-intake（模型接了这句才知道该加载技能）',
+    String(prompt).includes('proj-intake'), String(prompt).slice(0, 80))
+  check('接策划提示词写死「先拆解，不先动手」',
+    String(prompt).includes('先拆解') && String(prompt).includes('不先动手'),
+    String(prompt).slice(0, 160))
+  check('接策划提示词指明三份产物的落点',
+    ['PROJECT_STATUS.md', 'PROJECT_PROGRESS.md', 'Docs/devlog/'].every(
+      (p) => String(prompt).includes(p)),
+    String(prompt).slice(0, 200))
+  check('接策划提示词要求「过程现在不写」', String(prompt).includes('现在不写'))
+
+  // ② 弹层能渲染，且**只给复制**——不许出现「自动发送」这种越权动作。
+  const intake = render(T.M8Intake, { prompt: T.M8.intakePrompt, onClose: () => {} })
+  const intakeText = textOf(intake)
+  check('接策划弹层渲染出提示词正文', intakeText.includes('proj-intake'))
+  check('接策划弹层有「复制」按钮', intakeText.includes(T.M8.intakeCopy))
+  check('接策划弹层明说「要你自己发」（插件不代发）',
+    intakeText.includes(T.M8.intakeBody), intakeText.slice(0, 120))
+  check('接策划弹层没有「自动发送 / 一键开拆」这类越权按钮',
+    !/自动发送|一键开拆|立即拆解/.test(intakeText), intakeText.slice(0, 120))
+}
+
+// ── Q20 补丁（2026-12-04 真机）：双击必须**稳定**能打开，不是「几率」 ────
+// 根因：早先文件名那个 span 自己挂了 onClick 去调 view()。双击时第一下就跳进
+// 预览层、整个 M8Map 卸载，第二下没有落点 —— 只有双击落在文件名以外才碰巧成立。
+// 判据：① 行上没有 onDblClick（内层也不许再有独立 onClick）；
+//       ② 行上有 onClick，单击/双击靠计时器区分。
+{
+  const rowProps = {
+    index: '①', name: '项目规则', desc: '项目指令',
+    file: { name: 'AGENTS.md', path: 'AGENTS.md', size: 7800, modifiedAt: Date.now(), exists: true },
+    meta: '必读', chip: true, openable: true,
+    onView: () => {}, onOpenInSystem: () => {},
+  }
+  const nodes = render(T.M8MergedRow, rowProps)
+  // render() 返回扁平节点数组；行根是第一个 div。
+  const row = hosts(nodes, 'div')[0]
+  check('合并行上没有独立的 onDblClick（双击改由行内计时器判定）',
+    row !== undefined && row.props.onDblClick === undefined,
+    String(row === undefined ? 'no row' : typeof row.props.onDblClick))
+  check('合并行上有 onClick（单击 = 看）', typeof row?.props?.onClick === 'function')
+
+  // 文件名那个 span **不许**再有独立 onClick —— 这就是双击失效的根因。
+  const nameNode = allByClass(nodes, 'mname')[0]
+  check('文件名 span 上没有独立 onClick（否则双击第一下就跳走，第二下落空）',
+    nameNode !== undefined && nameNode.props.onClick === undefined,
+    String(nameNode === undefined ? 'no node' : typeof nameNode.props.onClick))
+
+  // 行为：连点两下 = 编辑，且**不会**同时触发看。
+  let viewed = 0
+  let edited = 0
+  const nodes2 = render(T.M8MergedRow, {
+    ...rowProps,
+    onView: () => { viewed += 1 },
+    onOpenInSystem: () => { edited += 1 },
+  })
+  const row2 = hosts(nodes2, 'div')[0]
+  row2.props.onClick({ target: { closest: () => null } })
+  row2.props.onClick({ target: { closest: () => null } })
+  check('连点两下 → 编辑一次、看零次', edited === 1 && viewed === 0,
+    `edited=${edited} viewed=${viewed}`)
+
+  // 单点一下：要用假计时器推进 250ms 才算「看」。
+  let viewed2 = 0
+  const nodes3 = render(T.M8MergedRow, {
+    ...rowProps,
+    onView: () => { viewed2 += 1 },
+    onOpenInSystem: () => {},
+  })
+  const row3 = hosts(nodes3, 'div')[0]
+  row3.props.onClick({ target: { closest: () => null } })
+  check('单点一下后还没立刻触发（等 250ms 判双击）', viewed2 === 0, String(viewed2))
 }
 
 log('== summary')
