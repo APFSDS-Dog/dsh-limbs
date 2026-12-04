@@ -376,17 +376,39 @@ const fakeCompose = async () => '哈喽，这是注入的热层。'
 }
 
 // (e) compose 抛错不阻断用户那一轮
+// ⚠️ 2026-12-04 起是**两条**语义，别合并成一条（合并就守不住 Q18）：
+//   ① 什么都没有（无规则、热层也炸）→ 整段跳过，本轮照常进行；
+//   ② 有规则、热层炸了 → **规则照样注入**（规则是项目主自己写的硬契约，
+//      不该因为热层出错就跟着消失）。
 {
+  // ① 裸目录：两段都取不到 → 跳过。
+  const bare = await tempDir('dsh-limbs-bare-')
   const { listener, stats } = createHandoffAssembler({
     compose: async () => { throw new Error('boom') },
   })
-  const agent = { session: { header: { cwd: root } }, inbox: { prepend: () => {} } }
+  const agent = { session: { header: { cwd: bare } }, inbox: { prepend: () => {} } }
   const decision = await listener(
     { agent, messages: [], step: 1, signal: undefined },
     async () => ({ kind: 'enter', messages: [] }),
   )
   check('装配失败静默降级，不阻断本轮', decision.kind === 'enter' && stats.skipped === 1,
     JSON.stringify(stats))
+
+  // ② 有规则文件：热层炸掉也要把规则注进去。
+  const withRulesDir = await tempDir('dsh-limbs-rules-boom-')
+  await mkdir(join(withRulesDir, '.dsh'), { recursive: true })
+  await writeFile(join(withRulesDir, '.dsh', 'limbs-rules.md'), '- 硬规则一条\n', 'utf8')
+  const second = createHandoffAssembler({
+    compose: async () => { throw new Error('boom') },
+  })
+  const agent2 = { session: { header: { cwd: withRulesDir } }, inbox: { prepend: () => {} } }
+  await second.listener(
+    { agent: agent2, messages: [], step: 2, signal: undefined },
+    async () => ({ kind: 'enter', messages: [] }),
+  )
+  check('热层抛错时规则段仍然注入（Q18：规则不随热层开关/故障消失）',
+    second.stats.injected + second.stats.deferred === 1 && second.stats.skipped === 0,
+    JSON.stringify(second.stats))
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -585,6 +607,14 @@ async function copyProject(destination) {
     'AGENTS.md', 'ARCHITECTURE.md', 'README.md', 'check_docs.py', 'check-docs.ps1']) {
     try { await copyFile(join(root, file), join(destination, file)) } catch { /* 缺了就算了 */ }
   }
+  // `.dsh/limbs-rules.md`（2026-12-04 新增）：`PROJECT_PROGRESS.md` 里引用了它，
+  // 副本不带 = 副本自检报「悬空引用」= 真写被撤回 = 本组断言全红。
+  // 这**不是**逻辑错，是样本漏了。handoff.yaml 不复制 —— 下面各段自己按需写。
+  await mkdir(join(destination, '.dsh'), { recursive: true })
+  try {
+    await copyFile(join(root, '.dsh', 'limbs-rules.md'),
+      join(destination, '.dsh', 'limbs-rules.md'))
+  } catch { /* 还没建就跳过 */ }
   return destination
 }
 
@@ -1183,6 +1213,103 @@ const goalEvent = (seq, text) => userEvent(seq, { source: { kind: 'goal', goalId
   check('upsert 替换后该 id 只出现一次',
     parseLedgerRows(twice.markdown).filter(row => row.id === 't-20261121-77').length === 1)
   check('upsert 替换后是改过的内容', twice.markdown.includes('改过的行'))
+}
+
+// ── 工具面：项目根必须取「会话 cwd」，不能取插件自己的仓库 ───────────
+// 回归守卫（2026-12-04 修 P0）：旧写法 `options.projectRoot ?? MODULE_ROOT`
+// 在 host.js 不传 projectRoot 时会把插件仓库当项目根 —— 在别的工程里收尾
+// 就会把 devlog 与账行写进 dsh-limbs 的账本。2026-12-03 在 ackOrbit 真机踩到。
+{
+  const own = root                                      // 插件自己的仓库根
+  const other = await tempDir('dsh-limbs-foreign-')     // 假装是「另一个项目」
+  // 给对方一份最小的可写骨架，好让 commit 有地方落。
+  await mkdir(join(other, 'Docs', 'devlog'), { recursive: true })
+  await writeFile(join(other, 'PROJECT_PROGRESS.md'), [
+    '# 项目进度 · 任务账',
+    '',
+    '| id | 标题 | 状态 | 结论 | 存档 | next |',
+    '|---|---|---|---|---|---|',
+    '| `t-20261204-01` | 占位 | `done` | 占位 | — | — |',
+    '',
+  ].join('\n'), 'utf8')
+  await mkdir(join(other, '.dsh'), { recursive: true })
+  await writeFile(join(other, '.dsh', 'handoff.yaml'), 'write: true\n', 'utf8')
+
+  const seen = []
+  const toolCtx = {
+    ...makeFakeHostCtx({ home: await tempDir('dsh-limbs-root-') }),
+    tools: { register: definition => { seen.push(definition); return () => {} } },
+    commands: { register: () => () => {} },
+    effect: fn => { fn(); return () => {} },
+    on: () => () => {},
+  }
+  // ⚠️ 故意**不传** projectRoot：这正是 host.js 的真实调用方式。
+  applyHandoffTools(toolCtx, { now: () => new Date('2026-12-04T10:00:00Z') })
+
+  const dryRun = seen.filter(d => d.name === 'handoff_commit_dry_run').at(-1)
+  const exec = { agent: { session: { id: 's-foreign', header: { cwd: other } } } }
+  const report = String(await dryRun.execute(
+    { title: '落点测试', status: 'done', conclusion: '应落到会话 cwd', next: '—' },
+    exec,
+  ))
+  // 判据：算出来的路径在**会话 cwd** 下，绝不在插件仓库下。
+  check('dry-run 落点取会话 cwd（不是插件仓库）',
+    report.includes(other) && !report.includes(join(own, 'Docs', 'devlog')),
+    report.split('\n').filter(line => line.includes('Docs') || line.includes('落')).slice(0, 4).join(' | '))
+
+  // 兜底：会话读不到 cwd 时才退回 options/MODULE_ROOT —— 这条也得守，否则
+  // 「两边都错」会被上一条掩盖。
+  const noCwd = String(await dryRun.execute(
+    { title: '兜底测试', status: 'done', conclusion: '无 cwd 退回兜底', next: '—' },
+    { agent: { session: { id: 's-bare', header: {} } } },
+  ))
+  check('会话没有 cwd 时退回兜底根（MODULE_ROOT），不抛错',
+    noCwd.includes(own), noCwd.slice(0, 120))
+
+  // lookup / commit 也走同一个 rootOf —— 用 lookup 验一次，防止只改了 dry-run。
+  const lookup = seen.filter(d => d.name === 'handoff_lookup').at(-1)
+  const lookupReport = String(await lookup.execute({ keyword: '不存在的关键词xyz' }, exec))
+  check('lookup 也走会话 cwd（同一个 rootOf，没漏改）',
+    lookupReport.includes('没有命中') || lookupReport.includes('未取到'),
+    lookupReport.slice(0, 100))
+}
+
+// ── 插件规则注入（Q17 / Q18）：规则段在最前，且不受热注入开关影响 ────
+// 优先级链（项目主 2026-12-04 原话）：插件规则 > AGENTS.md > 热注入。
+{
+  const withRules = await tempDir('dsh-limbs-rules-')
+  await mkdir(join(withRules, '.dsh'), { recursive: true })
+  await writeFile(join(withRules, '.dsh', 'limbs-rules.md'),
+    '# 规则\n\n- 收尾必须开口令\n', 'utf8')
+
+  // ① 只有规则、没有 handoff.yaml（项目没声明过热注入）→ 规则仍要注入。
+  const onlyRules = createHandoffAssembler()
+  const agentOnlyRules = { session: { header: { cwd: withRules } }, inbox: { prepend: () => {} } }
+  const decision = await onlyRules.listener(
+    { agent: agentOnlyRules, messages: [], step: 2, signal: undefined },
+    async () => ({ kind: 'continue', messages: [[], []] }),
+  )
+  check('只有 limbs-rules.md、没有 handoff.yaml 时规则照样注入',
+    onlyRules.stats.injected === 1, `injected=${onlyRules.stats.injected}`)
+
+  // ② 拿真实 compose 拼一次，断言顺序：规则段在前，热层在后（或根本没有热层）。
+  const { readLimbsRules, composeLimbsRules, composeHotLayer } = await import('../lib/handoff.js')
+  const rulesRead = await readLimbsRules(withRules)
+  const rulesSeg = composeLimbsRules(rulesRead)
+  check('规则段带明确的优先级声明（光靠位置不够，AGENTS.md 的位置宿主说了算）',
+    rulesSeg.includes('优先级链') && rulesSeg.includes('AGENTS.md'), rulesSeg.slice(0, 160))
+  check('规则段声明自己高于热注入', rulesSeg.includes('热注入'), rulesSeg.slice(0, 200))
+
+  // ③ 没有规则文件时 composeLimbsRules 必须返回空串（不给空标题占位）。
+  const emptyRules = composeLimbsRules(await readLimbsRules(await tempDir('dsh-limbs-norules-')))
+  check('没有规则文件时返回空串，不留空标题', emptyRules === '', JSON.stringify(emptyRules))
+
+  // ④ 热层拼在规则之后（顺序就是优先级）。
+  const joined = [rulesSeg, composeHotLayer({ ledgerRows: [], pending: '', statusSnapshot: '' })]
+    .filter(Boolean).join('\n')
+  check('拼接后规则段排在热层之前',
+    joined.indexOf('【插件规则') === 0 && joined.indexOf('【模块七') > joined.indexOf('【插件规则'),
+    joined.slice(0, 80))
 }
 
 // ── 真仓库必须没被本次测试碰过 ──────────────────────────────────────

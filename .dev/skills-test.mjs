@@ -1,11 +1,11 @@
 /**
- * 模块九 · 6 个 proj-* 技能随包注册 · 离线测试。
+ * 模块九 · 7 个 proj-* 技能随包注册 · 离线测试。
  *
  * 守四件事（每一条都对应一个「静默失败」的真坑）：
- *   ① assets/skills/ 下确实有 6 个 proj-*，每个都有 SKILL.md，frontmatter 合法
+ *   ① assets/skills/ 下确实有 7 个 proj-*，每个都有 SKILL.md，frontmatter 合法
  *      （name 是 kebab-case 且与目录同名、description 存在且 ≤500 字符）——
  *      写坏一个字段，官方注册表会**静默丢弃整个技能**，模型侧无任何诊断。
- *   ② provider.list() 给出的候选就是那 6 个，rank = BUNDLED_SKILL_RANK（最低档），
+ *   ② provider.list() 给出的候选就是那 7 个，rank = BUNDLED_SKILL_RANK（最低档），
  *      于是用户在 ~/.dsh/skills 或项目 .dsh/skills 放同名技能时能覆盖它。
  *   ③ provider.get() 能取回正文（正文首行是标题，含目录里的技能名）。
  *   ④ package.json 的 files 白名单里有 "assets" —— 漏了就是「本机能用、别人装上没技能」。
@@ -48,20 +48,21 @@ function check(name, condition, detail = '') {
 }
 const log = line => process.stdout.write(`${line}\n`)
 
-/** expected 的 6 个名字：与冷储存库迁移源一一对应（2026-11-27 核过）。 */
+/** expected 的 7 个名字：与冷储存库迁移源一一对应（2026-11-27 核过；proj-intake 于 2026-12-04 Q21 新增）。 */
 const EXPECTED = [
   'proj-closeout',
   'proj-discussion',
   'proj-doc-update',
   'proj-handoff',
+  'proj-intake',
   'proj-progress-log',
   'proj-stage-closeout',
 ]
 
 log('== 1. 目录与文件齐全')
 const directories = await listSkillDirectories(assetRoot)
-check('assets/skills/ 解析到 6 个目录', directories.length === 6, String(directories.length))
-check('目录名就是预期的 6 个 proj-*',
+check('assets/skills/ 解析到 7 个目录', directories.length === 7, String(directories.length))
+check('目录名就是预期的 7 个 proj-*',
   JSON.stringify(directories.map(d => d.name)) === JSON.stringify(EXPECTED),
   JSON.stringify(directories.map(d => d.name)))
 
@@ -76,7 +77,7 @@ for (const candidate of observation.candidates) {
 log('──────────────────── entries 结束 ──────────────────────────────')
 log('')
 
-check('list() 返回 6 个候选', observation.candidates.length === 6, String(observation.candidates.length))
+check('list() 返回 7 个候选', observation.candidates.length === 7, String(observation.candidates.length))
 check('list() 没有跳过任何技能（skipped=0）', provider.stats.skipped === 0, JSON.stringify(provider.stats))
 check('注册解析过程中一条警告都没有', warnings.length === 0, warnings.join(' | '))
 check('list() 声明 discovery 完整（complete:true）', observation.complete === true)
@@ -156,7 +157,7 @@ log('== 6. package.json 的 files 白名单必须有 assets（验收⑦）')
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   check('files 里有 "assets"', pkg.files.includes('assets'), JSON.stringify(pkg.files))
   check('files 里有 lib/skills.js', pkg.files.includes('lib/skills.js'), JSON.stringify(pkg.files))
-  check('assets 目录下 6 个 SKILL.md 都在', (await readdir(assetRoot)).length >= 6)
+  check('assets 目录下 7 个 SKILL.md 都在', (await readdir(assetRoot)).length >= 7)
 }
 
 log('== 7. mountLimbsSkills 的挂载口径')
@@ -175,7 +176,7 @@ log('== 7. mountLimbsSkills 的挂载口径')
   check('挂载后 mounted() 为真', state.mounted() === true)
   const providerFactory = await registered[0]({ signal: undefined, invalidate: () => {} })
   check('注册进去的 provider 名字是 dsh-limbs', providerFactory.name === LIMBS_SKILL_PROVIDER, providerFactory.name)
-  check('注册进去的 provider 能列出 6 个', (await providerFactory.list()).candidates.length === 6)
+  check('注册进去的 provider 能列出 7 个', (await providerFactory.list()).candidates.length === 7)
 
   // 没技能服务的 profile：不抛错、不挂上（其余功能照常）。
   const noSkillCtx = { get: () => undefined, inject: (deps, cb) => cb({}) }
