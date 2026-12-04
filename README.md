@@ -308,7 +308,7 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\projects-init-test.mjs         # 模块八：Q12 三个初始化入口（账表空态 seed / 非受管一键初始化 / 手动勾选清单）
 & '<DSH 可执行文件>' .dev\closeout-test.mjs             # 模块八收尾：四道闸 / 账本日期 / sessionId 不是授权
 & '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
-& '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：6 个 proj-* 技能的 frontmatter / rank / 打包白名单
+& '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：7 个 proj-* 技能的 frontmatter / rank / 打包白名单
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 

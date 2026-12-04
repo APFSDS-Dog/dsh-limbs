@@ -5,7 +5,7 @@
 > 这个任务做了什么 → `Docs/devlog/`
 > 怎么跑起来 → `README.md`
 >
-> 最后核对：2026-12-03（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
+> 最后核对：2026-12-04（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
 > `check_docs.py` 会守这一行：日期早于本文件最后一次 git 提交时给 ⚠️，写坏成非 `YYYY-MM-DD` 则报红。
 
 ---
@@ -48,7 +48,7 @@
 > ⚠️ 本小节**是唯一允许写具体数字的地方** —— 因为它标了核对日期，是"**当时的事实**"，不是永久断言。
 > 每次核对**重写整节**，不要追加（追加必腐坏）。
 
-**核对日期：2026-12-03**
+**核对日期：2026-12-04**
 
 | 项 | 实测值 | 怎么核的 |
 |---|---|---|
@@ -56,7 +56,7 @@
 | JS 工具脚本 | `tools/` 2 个（`.mjs`：选择器渲染回归 + 收尾验收靶子） | `Get-ChildItem tools -Filter *.mjs` |
 | PowerShell 工具 | 15 个（真机操作 / 造临时靶子 / 诊断） | `Get-ChildItem tools -Filter *.ps1` |
 | Python 工具 | 1 个（`tools/compare.py`，并排对比图） | `Get-ChildItem tools -Filter *.py` |
-| 随包技能 | `assets/skills/` 6 个 `proj-*`（模块九注册进 `ctx.skills`） | `Get-ChildItem assets\skills -Directory` |
+| 随包技能 | `assets/skills/` 7 个 `proj-*`（模块九注册进 `ctx.skills`；`proj-intake` 于 2026-12-04 Q21 新增） | `Get-ChildItem assets\skills -Directory` |
 | 文档数 | **不写死** —— 以 `check-docs.ps1` 的「扫描文档: N 份」为准 | `pwsh -File ./check-docs.ps1` |
 | 文档自检 | **全绿，无跳过项**（技能已随包装上，不再有「未安装跳过」） | 同上 —— ⚠️ **不能用 `python check_docs.py`**，本机 `python` 是 WindowsApps 占位桩；**项数以脚本输出为准，不写死** |
 | 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；`peerDependencies` 只有 **`@deepseek-ai/schemastery`（`>=3.18.2`，`peerDependenciesMeta` 标 `optional: true`，模块三 Host Config 用）** 一项。`react` / `cordis` 由宿主注入，**不在 peer 声明里** | `package.json` 的 `peerDependencies` / `peerDependenciesMeta` |
@@ -73,7 +73,7 @@
 |---|---|---|
 | `Docs/` | 全部文档（**含随包发布的插件文档**，见 `DOCS_LAYOUT.md`） | — |
 | `lib/` | 全部源码：Host 半边 `host.js` · Client 半边 `client.js` · `model-management/` · 复盘报告落盘 `review-store.js` · 模块九技能注册 `skills.js` · 模块七交接 `handoff.js` · 模块八配置/收尾/新建 `handoff-config.js` / `handoff-closeout.js` / `handoff-actions.js` / `handoff-create.js` · 三桥挂载诊断 `host-status.js` | — |
-| `assets/` | **随包发布的数据**：目前只有 `assets/skills/`（6 个 `proj-*` 技能的唯一源）。⚠️ 它**不是本项目文档**，`check_docs.py` 的 `skip_dirs` 已排除；技能本身由 `skill_dirs` 单独检查 | — |
+| `assets/` | **随包发布的数据**：目前只有 `assets/skills/`（7 个 `proj-*` 技能的唯一源）。⚠️ 它**不是本项目文档**，`check_docs.py` 的 `skip_dirs` 已排除；技能本身由 `skill_dirs` 单独检查 | — |
 | `tools/` | 真机操作与回归脚本（PowerShell + mjs） | — |
 | `locale/` | 插件多语言 | — |
 | `.dev/` | 离线测试与只读排查脚本 | ⚠️ 仅忽略 `node_modules/`（脚本入库） |

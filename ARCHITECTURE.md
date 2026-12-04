@@ -4,7 +4,7 @@
 > **`DOCS_LAYOUT.md` 管「文档该放哪」；本文件管「工程长什么样、代码规则是什么」。**
 > 那边管文档归属，这边管工程分层 —— 不重复。
 >
-> 最后核对：2026-12-03
+> 最后核对：2026-12-04
 
 ---
 
@@ -77,6 +77,7 @@ lib/client.js  apply()
 | 新建项目的模板内容 | `handoff-create.js` 的 `buildProjectTemplate()`（**纯函数**） | Client 侧不再写一份模板；`templateProgressMarkdown()` 只从它取内容 |
 | 账行的列序 / 状态词 / 滑窗行数 | `handoff.js` 的 `LEDGER_COLUMNS` / `LEDGER_STATUSES` / `LEDGER_RECENT_LIMIT` 与 `renderLedgerRow()` | 模板、解析、校验三处全引用它（`handoff-create.js` 的首行也只调 `renderLedgerRow`），不在别处抄一份列名 |
 | 跨项目技能 | `assets/skills/<proj-xxx>/SKILL.md` | 任何项目的 `.dsh/skills/` 都不许拷一份；用户级 `~/.dsh/skills` 是**覆盖**用的，不是第二真源 |
+| 插件规则的文件名与优先级链 | `handoff.js` 的 `LIMBS_RULES_PATH` + `composeLimbsRules()` | 别处不许再写死这个路径字面量；界面只显示「有 / 没有」，不抄正文 |
 | 插件状态文件 | 全部落在 `<DSH_HOME>/dsh-limbs/` 一层：`model-settings.json`（模块二档位）、`handoff-tokens.json`（模块七令牌）、`defaults.yaml`（全局默认层）、`reviews/`（模块三报告）、`host-status.json`（三桥诊断） | 文档只给路径形状，不写绝对路径；`host-status.json` 不是新真源 —— 桥位名仍由 `HOST_BRIDGES` 给 |
 | 模块二档位枚举 | `lib/model-management/levels.js` 的 `REASONING_LEVELS` / `DEFAULT_SETTINGS` / `mapLegacyReasoning` | `client.js` 的 `MM_FALLBACK_LEVELS` 只用于 **Host 缺席时降级**，离线测试逐项比对两份，防漂移 |
 | Host 三桥的桥位清单 | `host-status.js` 的 `HOST_BRIDGES`（三个固定桥位） | `host.js` 只按名 `status.record(...)`；新路由**并进**既有桥位，不新增桥位 |
@@ -185,3 +186,7 @@ lib/client.js  apply()
     - **同一条路由的三个调用口（2026-12-03，Q12）**：`mode=create`（新建项目 / 非受管「一键初始化」）、`mode=create` + `files` 子集（「手动选择文件」勾选清单）、`mode=seed`（账表空态「拷模板初始化」）。**`seed` 是唯一会往「已有文件」里插内容的模式**，所以它的回滚必须写回原文而不是删文件（追加模式下删掉文件 = 把人家原有正文一起毁掉）；且**它只对「一行账都没有」的账表生效**，已经有账行一律拒 `ledger-exists`。`mode` 在 GET 上走 URL（预检），在 POST 上**只认请求体** —— 否则会出现「预检按 seed、真建却按 create 写全套」。
 22. **模板里不许放 `check-docs.ps1` 桩**（与 Q4=A 的措辞有出入，结论在这里）：桩要么永远 exit 0（＝假装自检通过，踩「不许默认 pass」红线），要么永远非 0（＝新项目一收尾就被④闸撤回）。两者都比「没有自检脚本」更糟——后者正是已拍板的 Q4 **降级条款**：没有就跳过，但必须**显式告知**。新建完成时会明说一句「本项目暂无自检脚本，收尾将跳过自检并告警」。
 23. **`package.json` 的 `files` 必须覆盖 `lib/` 下每一个 `.js`**。2026-12-01 现查出真缺陷：`handoff-closeout.js` 与 `handoff-actions.js` 早就存在、`host.js` 也 import 它们，但白名单里从来没有它们——本地 `link:` 安装看不出来（读源码目录），**只有真发包才会炸**。`.dev/handoff-create-test.mjs` 里有一条遍历 `lib/` 对白名单的断言守着这条，新加文件忘了登记会直接报红。
+24. **注入优先级链：插件规则 > `AGENTS.md` > 热注入**（2026-12-04 Q18 项目主原话）。插件规则 = 项目根下的插件规则文件（`LIMBS_RULES_PATH`），由 `composeLimbsRules()` 渲染成**独立一段**并排在整个注入的最前面。两段必须**分开取、分开判**：热层受 `.dsh/handoff.yaml` 的 `inject` 开关管，规则**不受它管**（只在有规则文件、没有 `handoff.yaml` 的项目里，规则照样要注入）。⚠️ 光靠位置不够 —— `AGENTS.md` 由 DSH 原生注入、位置宿主说了算，所以规则段里必须**明写**「冲突时以本段为准」，否则两份规则矛盾时模型只能猜。
+25. **插件规则文件必须入库，`handoff.yaml` 必须不入库**。两者在 `.gitignore` 里相邻放着（一条挡、一条 `!` 放行），就是为了让这个区别一眼可见：前者是团队共享的硬契约（跟 `.dsh/skills` 同理），后者一旦入库等于「默认允许真写」。
+26. **模块七的工具面按「会话 cwd」取项目根，不许用 `MODULE_ROOT`**（2026-12-04 修 P0）。旧写法 `options.projectRoot ?? MODULE_ROOT` 在 `host.js` 不传参时会把**插件自己的仓库**当成项目根 —— 在别的工程里调 `handoff_commit`，devlog 与账行会写进 dsh-limbs 的账本（2026-12-03 在 ackOrbit 真机踩到，模型发现 dry-run 落点不对自己拒了执行才没写成）。热注入与工具面现在同一个来源（`agent.session.header.cwd`），两条路必须同源，否则「注入说 A 项目、写盘写进 B 项目」这类串话永远查不出来。`.dev/handoff-test.mjs` 有断言守「会话 cwd ≠ 插件根」。
+27. **`main` 主区面板拿不到 `sessionId`**：`main` 是 keyed 槽位，官方定义只有保留 key `conversation` 绑会话。而收尾令牌按会话记账 —— 所以左栏入口打开的宽页里，收尾按钮必须降级成「去对话里收尾」（回会话 + 开右栏 tab），**不许**给令牌开一个默认记账键的口子（那等于放宽「按会话隔离」这条闸）。

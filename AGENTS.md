@@ -40,6 +40,7 @@ DSH 插件：模型选择器 · 模型管理 · 复盘 · 窗口交接（模块�
 | 维护 `PROJECT_PROGRESS.md` · 回答「这项目走到哪了」 | `proj-progress-log` |
 | 讨论 · 要拍板 · 列选项 · 锁结论 | `proj-discussion` |
 | 把一件活派出去 · 写给别的 AI / 人的提示词 | `proj-handoff` |
+| **接到策划 / 需求 / GDD · 要拆解成任务再动手** | `proj-intake` |
 | 测试与编译（**项目自备**，脚手架不提供） | ← 在此填写本项目的测试技能名或命令 |
 
 **【自检命令】**（**别用 `python check_docs.py`**）
