@@ -146,6 +146,45 @@ log('== 5. 判据不再散落在各路由文件里（单源）')
 }
 
 // ═══════════════════════════════════════════════════════════════════════
+log('== 6. 插件规则路径只有一处字面量（单一数据源）')
+// ═══════════════════════════════════════════════════════════════════════
+// 2026-12-05 审计：`handoff-config.js` 曾自带一份 `LIMBS_RULES_REL = '.dsh/limbs-rules.md'`，
+// 与 `handoff.js` 的 `LIMBS_RULES_PATH` 是同一路径的第二份字面量，违反
+// ARCHITECTURE §二「别处不许再写死这个路径字面量」。已改成 import，这条断言守住它。
+//
+// 判据必须**先剥注释**再找：这两个文件里有大段注释在讲这个路径（含本例的来龙去脉），
+// 直接全文正则匹配会把注释当成违规（本文件第 5 段就踩过同类假红的味道）。
+{
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const { dirname, join } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const here = dirname(fileURLToPath(import.meta.url))
+  const libDir = join(here, '..', 'lib')
+
+  /** 粗剥注释：块注释 + 行注释。够用——只用来判「代码里还有没有这个字面量」。 */
+  const stripComments = (src) =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
+
+  const offenders = []
+  for (const name of readdirSync(libDir)) {
+    if (!name.endsWith('.js')) continue
+    if (name === 'handoff.js') continue // 唯一真源在这里
+    const code = stripComments(readFileSync(join(libDir, name), 'utf8'))
+    if (/['"`]\.dsh\/limbs-rules\.md['"`]/.test(code)) offenders.push(name)
+  }
+  check('除 handoff.js 外没有第二份 ".dsh/limbs-rules.md" 字面量',
+    offenders.length === 0, JSON.stringify(offenders))
+
+  // 真源本身必须还在，且被 handoff-config.js 真的 import 了（不是又抄一份）
+  const { LIMBS_RULES_PATH } = await import('../lib/handoff.js')
+  check('真源 LIMBS_RULES_PATH 的值没被改坏',
+    LIMBS_RULES_PATH === '.dsh/limbs-rules.md', String(LIMBS_RULES_PATH))
+  const cfgCode = stripComments(readFileSync(join(libDir, 'handoff-config.js'), 'utf8'))
+  check('handoff-config.js 从 handoff.js 引入 LIMBS_RULES_PATH（而非自写）',
+    /\bLIMBS_RULES_PATH\b/.test(cfgCode), '')
+}
+
+// ═══════════════════════════════════════════════════════════════════════
 log('')
 log(`${passed} passed, ${failed} failed`)
 process.exitCode = failed === 0 ? 0 : 1
