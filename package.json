@@ -25,6 +25,7 @@
     "lib/handoff-create.js",
     "lib/skills.js",
     "lib/review-store.js",
+    "lib/http-origin.js",
     "lib/client.js",
     "lib/model-management",
     "assets",

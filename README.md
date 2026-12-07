@@ -307,6 +307,8 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\handoff-create-test.mjs        # 模块八：「新建项目」+ 初始化（补缺不覆盖 / 逐层回滚 / 令牌同源双闸 / 勾选子集 / seed 补第一行账 / files 白名单覆盖 lib）
 & '<DSH 可执行文件>' .dev\projects-init-test.mjs         # 模块八：Q12 三个初始化入口（账表空态 seed / 非受管一键初始化 / 手动勾选清单）
 & '<DSH 可执行文件>' .dev\closeout-test.mjs             # 模块八收尾：四道闸 / 账本日期 / sessionId 不是授权
+& '<DSH 可执行文件>' .dev\closeout-failure-test.mjs      # 收尾**失败路径**：自检起不来 / 账表缺失 / 空账表 —— 都要回滚且不抛
+& '<DSH 可执行文件>' .dev\http-origin-test.mjs           # /limbs/* 的闸门：同源判据五处一致 + 令牌判据 + 两道闸互不替代
 & '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
 & '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：7 个 proj-* 技能的 frontmatter / rank / 打包白名单
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归

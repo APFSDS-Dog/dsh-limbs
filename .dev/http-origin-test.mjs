@@ -1,0 +1,151 @@
+/**
+ * `/limbs/*` 的 HTTP 闸门回归：**同源判据 + 令牌判据**（2026-12-05 审计新增）。
+ *
+ * 为什么单开一份：这两道闸原本在五个文件里各写了一遍 `isSameOrigin`，其中
+ * `host.js`（模块二）那一份还和另外四份**行为不一致**（不放行 `dsh-app://app`）。
+ * 判据收拢到 `lib/http-origin.js` 之后，这份测试守三件事：
+ *   ① 判据本身的每条分支（无 Origin / null / 桌面 origin / 同源 / 跨站 / 畸形）；
+ *   ② **五个入口对同一组 origin 必须给同一个结论**（这才是收拢的意义）；
+ *   ③ 跨站请求即使令牌正确也拒 —— 两道闸各管各的，互相不能替代。
+ *
+ * 跑法（本机 PATH 上没有 node，用 Electron 当 Node）：
+ *   $env:ELECTRON_RUN_AS_NODE='1'
+ *   & '<dsh-install-dir>\DeepSeek Harness.exe' .dev\http-origin-test.mjs
+ */
+import { isSameOrigin, TOKEN_HEADER, tokenMatches, TRUSTED_APP_ORIGINS } from '../lib/http-origin.js'
+import { serveModelSettings } from '../lib/host.js'
+import { serveReviewBridge } from '../lib/review-store.js'
+import { serveHandoffBridge } from '../lib/handoff-config.js'
+
+let passed = 0
+let failed = 0
+function check(name, condition, detail = '') {
+  if (condition) {
+    passed += 1
+    process.stdout.write(`  PASS  ${name}\n`)
+  } else {
+    failed += 1
+    process.stdout.write(`  FAIL  ${name}${detail ? ` — ${detail}` : ''}\n`)
+  }
+}
+const log = (line) => process.stdout.write(`${line}\n`)
+
+const HOST_URL = 'http://127.0.0.1:51705/limbs/probe'
+const reqWith = (origin, extra = {}) => {
+  const headers = { ...extra }
+  if (origin !== null) headers.origin = origin
+  return new Request(HOST_URL, { headers })
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('== 1. 判据本身的每条分支')
+// ═══════════════════════════════════════════════════════════════════════
+{
+  const cases = [
+    [null, true, '没有 Origin（桌面端转发会删掉它 / 非浏览器客户端）'],
+    ['null', true, 'Origin: null（沙箱 iframe）'],
+    [TRUSTED_APP_ORIGINS[0], true, '桌面主窗口 origin'],
+    ['http://127.0.0.1:51705', true, '浏览器同源'],
+    ['http://127.0.0.1:51706', false, '同机不同端口'],
+    ['https://evil.example', false, '外部站点'],
+    ['not-a-url', false, '畸形 origin'],
+    ['file:///', false, 'file 协议'],
+  ]
+  for (const [origin, want, label] of cases) {
+    check(`${label} → ${want ? '放行' : '拒绝'}`, isSameOrigin(reqWith(origin)) === want,
+      `origin=${JSON.stringify(origin)}`)
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('== 2. 五个入口对同一组 origin 必须给同一个结论')
+// ═══════════════════════════════════════════════════════════════════════
+{
+  // 统一用「令牌正确」的请求：差异只该来自 origin。
+  const entries = [
+    ['model-settings', (req) => serveModelSettings(req, { token: 'T', file: 'C:\\tmp\\audit-none.json' })],
+    ['review-bridge', (req) => Promise.resolve(serveReviewBridge(req, { token: 'T' }))],
+    ['handoff-bridge', (req) => Promise.resolve(serveHandoffBridge(req, { token: 'T', ctx: { get: () => undefined } }))],
+  ]
+  for (const [origin, wantReject] of [
+    ['https://evil.example', true],
+    [null, false],
+    [TRUSTED_APP_ORIGINS[0], false],
+    ['http://127.0.0.1:51705', false],
+  ]) {
+    const results = []
+    for (const [name, run] of entries) {
+      const req = new Request(HOST_URL, {
+        method: 'GET',
+        headers: { [TOKEN_HEADER]: 'T', ...(origin === null ? {} : { origin }) },
+      })
+      const res = await run(req)
+      let body = {}
+      try { body = await res.clone().json() } catch { body = {} }
+      // 只认「因跨站被拒」这一种 403 —— 别的 403（缺令牌等）不算数。
+      results.push({ name, crossOrigin: body.code === 'cross-origin' })
+    }
+    const consistent = results.every(item => item.crossOrigin === wantReject)
+    check(`origin=${JSON.stringify(origin)} 时三个数据入口结论一致（${wantReject ? '全拒' : '全放行'}）`,
+      consistent, JSON.stringify(results))
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('== 3. 令牌判据')
+// ═══════════════════════════════════════════════════════════════════════
+{
+  check('令牌正确 → 通过',
+    tokenMatches(reqWith(null, { [TOKEN_HEADER]: 'abc' }), { token: 'abc' }))
+  check('令牌错误 → 拒',
+    !tokenMatches(reqWith(null, { [TOKEN_HEADER]: 'zzz' }), { token: 'abc' }))
+  check('没有令牌头 → 拒', !tokenMatches(reqWith(null), { token: 'abc' }))
+  check('服务端 token 为空串 → 一律拒（fail-safe）',
+    !tokenMatches(reqWith(null, { [TOKEN_HEADER]: '' }), { token: '' }))
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('== 4. 两道闸各管各的，互相不能替代')
+// ═══════════════════════════════════════════════════════════════════════
+{
+  // 跨站 + 令牌正确：挡住它的是同源闸，不是令牌闸。
+  const evil = reqWith('https://evil.example', { [TOKEN_HEADER]: 'T' })
+  const byOrigin = serveReviewBridge(evil, { token: 'T' })
+  check('跨站 + 正确令牌 → 仍 403（同源闸生效）',
+    byOrigin.status === 403, String(byOrigin.status))
+
+  // 同源 + 令牌错误：挡住它的是令牌闸。
+  // ⚠️ 必须用**数据接口**验，不能用 `*-bridge` —— 那两条的设计就是「不发令牌，
+  // 只把令牌发给页面」，它们本来就不校验令牌头（否则页面永远拿不到第一张）。
+  const wrongToken = reqWith('http://127.0.0.1:51705', { [TOKEN_HEADER]: 'WRONG' })
+  const byToken = await serveModelSettings(wrongToken, {
+    token: 'T', file: 'C:\\tmp\\audit-none.json',
+  })
+  check('同源 + 错令牌 → 数据接口 403（令牌闸生效）',
+    byToken.status === 403, String(byToken.status))
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('== 5. 判据不再散落在各路由文件里（单源）')
+// ═══════════════════════════════════════════════════════════════════════
+{
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const { dirname, join } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const here = dirname(fileURLToPath(import.meta.url))
+  const libDir = join(here, '..', 'lib')
+  const offenders = []
+  for (const name of readdirSync(libDir)) {
+    if (!name.endsWith('.js') || name === 'http-origin.js') continue
+    const source = readFileSync(join(libDir, name), 'utf8')
+    if (/function\s+isSameOrigin\s*\(/.test(source)) offenders.push(name)
+    if (/const\s+TRUSTED_APP_ORIGINS\s*=/.test(source)) offenders.push(`${name}(TRUSTED_APP_ORIGINS)`)
+  }
+  check('除 http-origin.js 外没有第二份 isSameOrigin / TRUSTED_APP_ORIGINS',
+    offenders.length === 0, JSON.stringify(offenders))
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('')
+log(`${passed} passed, ${failed} failed`)
+process.exitCode = failed === 0 ? 0 : 1

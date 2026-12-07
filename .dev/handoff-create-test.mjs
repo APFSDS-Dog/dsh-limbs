@@ -507,7 +507,57 @@ log('== subset (Q12 手动选择文件)')
     const full = await preflightCreate(join(freshParent('s3'), 'all'), { now: NOW, files: [] })
     check('files: [] 等价于全套',
       (full.files ?? []).length >= 4 && full.partial === false, JSON.stringify(full.files))
+
+    // ⚠️ 2026-12-05 审计的真缺陷：预检说「全套」，`createProject` 却拿
+    // `options.files.includes(...)` 自己又过滤一遍 —— 空数组的 `includes` 恒为 false
+    // → 一个文件都不写。**预检与真写必须说同一件事**，这条同时守两边。
+    const target = join(freshParent('s3'), 'all-write')
+    const madeAll = await createProject(target, { now: NOW, files: [] })
+    const planned = (full.files ?? []).filter((file) => file.kind === 'new').map((file) => file.path)
+    check('files: [] 的真写真的写满了全套（预检说几个就写几个）',
+      madeAll.created === true && (madeAll.files ?? []).length === planned.length,
+      `预检 ${planned.length} 项 vs 真写 ${(madeAll.files ?? []).length} 项`)
+    check('files: [] 真写后账表在盘上', existsSync(join(target, 'PROJECT_PROGRESS.md')))
+    check('files: [] 真写后 handoff.yaml 在盘上', existsSync(join(target, HANDOFF_CONFIG_PATH)))
+    check('files: [] 真写后 .gitignore 在盘上', existsSync(join(target, '.gitignore')))
   }
+}
+
+// ── 7b. 已有 `.dsh/` 目录时也必须补出 handoff.yaml（2026-12-05 审计）───────
+log('== dsh dir already present')
+{
+  // ⚠️ 旧实现按**首段**判「这一支在不在」：模板有 `.dsh/handoff.yaml`，磁盘上有
+  // `.dsh` 就算已存在 → 跳过。Q17 之后 `.dsh/limbs-rules.md` 是常态，于是任何带
+  // 规则文件、但还没有 `handoff.yaml` 的目录都建不出真写开关，收尾永远卡在闸③。
+  const parent = freshParent('dsh')
+  const target = join(parent, 'has-rules')
+  mkdirSync(join(target, '.dsh'), { recursive: true })
+  writeFileSync(join(target, '.dsh', 'limbs-rules.md'), '# 规则\n', 'utf8')
+
+  const pre = await preflightCreate(target, { now: NOW })
+  check('已有 .dsh/limbs-rules.md 时预检不再把 handoff.yaml 当已存在',
+    !(pre.skipped ?? []).some((file) => file.path === '.dsh/handoff.yaml'),
+    JSON.stringify(pre.skipped))
+
+  const made = await createProject(target, { now: NOW })
+  check('真建后 handoff.yaml 真的存在（不再是「跳过」）',
+    made.created === true && existsSync(join(target, HANDOFF_CONFIG_PATH)),
+    JSON.stringify(made.files))
+  check('原有的 limbs-rules.md 没被动',
+    readFileSync(join(target, '.dsh', 'limbs-rules.md'), 'utf8') === '# 规则\n')
+
+  // 反过来：`.dsh/handoff.yaml` 真的存在时必须跳过（补缺不覆盖）。
+  const target2 = join(freshParent('dsh'), 'has-yaml')
+  mkdirSync(join(target2, '.dsh'), { recursive: true })
+  const original = 'write: true\n# 用户自己写的\n'
+  writeFileSync(join(target2, HANDOFF_CONFIG_PATH), original, 'utf8')
+  const pre2 = await preflightCreate(target2, { now: NOW })
+  check('已有 handoff.yaml 时预检标 skip（补缺不覆盖）',
+    (pre2.skipped ?? []).some((file) => file.path === '.dsh/handoff.yaml'),
+    JSON.stringify(pre2.skipped))
+  await createProject(target2, { now: NOW })
+  check('用户写的 handoff.yaml 一字未改',
+    readFileSync(join(target2, HANDOFF_CONFIG_PATH), 'utf8') === original)
 }
 
 // ── 8. `seed`：账表为空时补第一行账 ─────────────────────────────────────

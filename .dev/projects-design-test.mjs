@@ -378,7 +378,9 @@ check('② 旧层名已彻底不存在（规则层 / 现状层 / 任务层）',
   !['规则层', '现状层', '任务层'].some((name) => text.includes(name)),
   text.slice(0, 300))
 // 每层说明文字与设计稿一字不差（§3 表格原话）
-check('② 层说明：规则层', text.includes('项目指令，模型每次开工必读'))
+// ⚠️ 2026-12-05 审计改了这句：①层现在同时列 `.dsh/limbs-rules.md` 与 `AGENTS.md`，
+// 说明文字必须覆盖两者，否则界面上看不出「规则层不只是 AGENTS.md」。
+check('② 层说明：规则层', text.includes('项目指令与插件规则，模型每次开工必读'))
 check('② 层说明：现状层', text.includes('项目现在是什么'))
 check('② 层说明：任务层', text.includes('做到哪一步'))
 check('② 层说明：过程层', text.includes('一个任务一份记录'))

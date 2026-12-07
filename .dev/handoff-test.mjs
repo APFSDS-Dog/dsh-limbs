@@ -56,6 +56,7 @@ import {
   parsePendingDecisions,
   parseStatusCheckedAt,
   parseStatusSnapshot,
+  peekHandoffToken,
   readHandoffConfig,
   readHandoffInputs,
   renderDryRunReport,
@@ -299,8 +300,16 @@ check('第 4 段取自最新 devlog 且注明来源',
   && typeof inputs.latestDevlogSections?.todos === 'string'
   && packed.includes(inputs.latestDevlogSections.todos.slice(0, 12)),
   `来源=${inputs.latestDevlog}`)
-check('不注入 AGENTS.md 契约（红线/协作不该出现）',
-  !packed.includes('单一数据源') && !packed.includes('不代提交'), '')
+// ⚠️ 这条原来断言「正文里不出现『单一数据源』『不代提交』」。2026-12-05 审计发现
+// 它是**假红**：第 4 段整段取自最新 devlog 的 `todos`，而那份 todos 里确实写着
+// 「按规矩不代提交」—— 热层没有抄 AGENTS.md，是断言选错了判据（拿一句可能出现在
+// 任何正文里的普通措辞当「契约标志」）。
+// 正确判据：认 AGENTS.md **独有的结构标记**，那才是「整份契约被抄进来」的信号。
+check('不注入 AGENTS.md 契约（认它独有的结构标记，不拿普通措辞当判据）',
+  !packed.includes('【红线】')
+  && !packed.includes('【协作】')
+  && !packed.includes('【开工必读】')
+  && !packed.includes('WorkBuddy 配置栏指针文本'), '')
 check('拼装体量在 1.5~12KB 量级', packed.length > 1500 && packed.length < 12000, `${packed.length} 字符`)
 
 log('')
@@ -577,8 +586,16 @@ check('dry-run 的目标文件名是 `t-YYYYMMDD-NN_<标题>.md` 形态',
 check('目标路径的文件名与 devlogFileName 一致（不许两处各拼一次）',
   String(dry.devlogPath).split(/[\\/]/).pop() === dry.devlogFileName,
   `${String(dry.devlogPath).split(/[\\/]/).pop()} vs ${dry.devlogFileName}`)
-check('dry-run 明说哪些还没实现（口令 / 写盘 / 自检）',
-  dry.notYetImplemented.length >= 3 && dry.notYetImplemented.some(item => item.includes('写盘')))
+// ⚠️ 这条原来断言「明说哪些**还没实现**」。2026-12-05 审计发现那段文案早就过期：
+// 令牌 / 真写 / 写后自检三样全部实现并真机跑通，而且自检用的是 `check-docs.ps1`
+// 不是文案里写的 `check_docs.py`。这段会原样打给模型看，写「未实现」会误导它。
+// 正确判据：说清「**本轮 dry-run 没做**什么」，而不是「功能没实现」。
+check('dry-run 说清本轮没做什么（不是「功能未实现」）',
+  dry.notYetImplemented.length >= 3
+  && dry.notYetImplemented.some(item => item.includes('dry-run'))
+  && !dry.notYetImplemented.some(item => item.includes('未实现')))
+check('dry-run 指向真写入口 handoff_commit 与四道闸',
+  dry.notYetImplemented.some(item => item.includes('handoff_commit')))
 
 // 账行未通过校验时**不生成文件名**（缺 title 就更不编一个默认词）
 const dryInvalid = await dryRunCommit({
@@ -849,6 +866,108 @@ await writeFile(join(cloneRoot, '.dsh', 'handoff.yaml'), 'write: true\nledgerRec
     (await gitIn(cloneRoot, ['log', '-1', '--format=%s'])).text.trim() === 'clone baseline')
   check('真写结果的 staging 字段写明已入索引',
     greenRun.staging?.tracked === true, JSON.stringify(greenRun.staging))
+}
+
+// ── 断言 ③b：自检命令**压根起不来**时也必须撤回（2026-12-05 审计补）─────
+//
+// ⚠️ 这条和 ③ 不是同一件事：③ 是「命令跑起来了、退出码非零」，③b 是
+// 「进程都没起来」。后者在 `execFile` 里是**同步抛**（spawn 失败：命令不存在、
+// git 不在 PATH、权限被拒），回调根本不会跑。2026-12-05 审计前，这一抛会直接
+// 冒到调用方 —— 结果是 devlog 与账行已写、令牌已扣、没有任何回滚。
+{
+  const issuedBad = await issueHandoffToken(hostCtx, { sessionId: 'clone' })
+  const devlogsBeforeBad = (await readdir(cloneDevlogDir)).filter(n => n.startsWith('t-')).sort()
+  const progressBeforeBad = await readFile(cloneProgress, 'utf8')
+  // 一个绝不可能存在的命令名：任何机器上都 spawn 失败。
+  await writeFile(join(cloneRoot, '.dsh', 'handoff.yaml'),
+    'write: true\ncheckCommand: dsh-limbs-audit-no-such-command-xyz\n', 'utf8')
+
+  let badRun = null
+  let badThrew = null
+  try {
+    badRun = await commitHandoff({
+      ctx: hostCtx, projectRoot: cloneRoot, sessionId: 'clone', token: issuedBad.token,
+      force: true, entry: { ...CLONE_ENTRY, title: '自检起不来撤回' },
+    })
+  } catch (error) {
+    badThrew = error
+  }
+
+  check('③b 自检命令起不来时 commitHandoff 不抛（降级成拒绝，不是 500）',
+    badThrew === null, badThrew === null ? '' : String(badThrew.message))
+  check('③b 起不来 → 按自检未通过撤回（wrote=false、refusedAt=self-check）',
+    badRun !== null && badRun.wrote === false && badRun.refusedAt === 'self-check',
+    JSON.stringify({ wrote: badRun?.wrote, at: badRun?.refusedAt }))
+  check('③b 撤回后 devlog 一个都没多（没有半截写入）',
+    (await readdir(cloneDevlogDir)).filter(n => n.startsWith('t-')).sort().length === devlogsBeforeBad.length,
+    JSON.stringify((await readdir(cloneDevlogDir)).filter(n => n.startsWith('t-'))))
+  check('③b 撤回后账表恢复成原文（没有半截写入）',
+    (await readFile(cloneProgress, 'utf8')) === progressBeforeBad)
+  check('③b 自检输出写明「无法执行」而不是一片空白',
+    String(badRun?.check?.output ?? '').includes('无法执行'),
+    JSON.stringify(String(badRun?.check?.output ?? '').slice(0, 120)))
+
+  // 令牌用掉了 —— 这是既定语义（扣了令牌但写盘被撤回，代价是「再喊一次口令」），
+  // 不属于要修的 bug；这里只断言它没有被**跳过**。
+  const peekBad = await peekHandoffToken(hostCtx, { sessionId: 'clone' })
+  check('③b 令牌已被消费（一次性语义不变）', peekBad.ok === false, JSON.stringify(peekBad.reason))
+
+  // 配置改回自动探测，别把后面的用例带坏
+  await writeFile(join(cloneRoot, '.dsh', 'handoff.yaml'), 'write: true\nledgerRecent: 7\n', 'utf8')
+}
+
+// ── 断言 ③c：账表缺失 / 空账表 → 可读拒绝，不是抛异常（2026-12-05 审计补）──
+//
+// 界面判「受管」只看 `.dsh/handoff.yaml` 在不在（`hasProgress || configExists`），
+// 所以「只有配置、没有账表」是**可从界面走到**的状态。它以前会在 readFile 处
+// 抛 ENOENT，HTTP 层变成 500；空账表则在 upsertLedgerRow 处抛。
+{
+  const emptyBase = join(cloneRoot, '..', 'clone-empty-ledger')
+  await mkdir(join(emptyBase, '.dsh'), { recursive: true })
+  await mkdir(join(emptyBase, 'Docs', 'devlog'), { recursive: true })
+  await writeFile(join(emptyBase, '.dsh', 'handoff.yaml'), 'write: true\n', 'utf8')
+
+  const issuedMissing = await issueHandoffToken(hostCtx, { sessionId: 'empty-ledger' })
+  let missingRun = null
+  let missingThrew = null
+  try {
+    missingRun = await commitHandoff({
+      ctx: hostCtx, projectRoot: emptyBase, sessionId: 'empty-ledger',
+      token: issuedMissing.token, force: true, entry: CLONE_ENTRY,
+    })
+  } catch (error) {
+    missingThrew = error
+  }
+  check('③c 账表缺失时不抛（refusedAt=ledger-missing）',
+    missingThrew === null && missingRun?.refusedAt === 'ledger-missing',
+    missingThrew === null ? JSON.stringify(missingRun?.refusedAt) : String(missingThrew.message))
+  check('③c 账表缺失的拒绝理由指向「先建账表」',
+    String(missingRun?.reason ?? '').includes('PROJECT_PROGRESS.md'), String(missingRun?.reason ?? '').slice(0, 120))
+  check('③c 账表缺失时 devlog 一个都没写',
+    (await readdir(join(emptyBase, 'Docs', 'devlog'))).length === 0)
+
+  // 再换成「有文件但一行账都没有」—— 那正是 Q12 seed 要救的死锁场景。
+  await writeFile(join(emptyBase, 'PROJECT_PROGRESS.md'),
+    '# 项目进度\n\n## 一、任务账\n\n还没写。\n', 'utf8')
+  const issuedEmpty = await issueHandoffToken(hostCtx, { sessionId: 'empty-ledger' })
+  let emptyRun = null
+  let emptyThrew = null
+  try {
+    emptyRun = await commitHandoff({
+      ctx: hostCtx, projectRoot: emptyBase, sessionId: 'empty-ledger',
+      token: issuedEmpty.token, force: true, entry: CLONE_ENTRY,
+    })
+  } catch (error) {
+    emptyThrew = error
+  }
+  check('③c 空账表时不抛（refusedAt=ledger-empty）',
+    emptyThrew === null && emptyRun?.refusedAt === 'ledger-empty',
+    emptyThrew === null ? JSON.stringify(emptyRun?.refusedAt) : String(emptyThrew.message))
+  check('③c 空账表的拒绝理由指向「先补第一行账」',
+    String(emptyRun?.reason ?? '').includes('补上第一行账'), String(emptyRun?.reason ?? '').slice(0, 140))
+  check('③c 空账表时账表一字未改',
+    (await readFile(join(emptyBase, 'PROJECT_PROGRESS.md'), 'utf8')).includes('还没写。'))
+  await rm(emptyBase, { recursive: true, force: true })
 }
 
 // ── 断言 ④：dry-run 仍然不写 ───────────────────────────────────────

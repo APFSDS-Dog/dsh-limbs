@@ -11,27 +11,44 @@
 ## 一、分层与依赖方向
 
 > 写清"谁可以调谁"，**依赖方向单向**才不会被搅成泥。
-> 建议自下而上：数据 / 配置 → 领域逻辑 → 表现 → 入口。
+> 本工程是 DSH 插件，天然分**两半**：Host 半（Node 侧）与 Client 半（浏览器侧），
+> 两半之间**只能**通过 `/limbs/*` HTTP 路由通信，不共享任何模块。
 
 ```
-┌─────────────────────────────┐
-│  入口层（启动 / 主流程）        │
-├─────────────────────────────┤
-│  表现层（UI / 渲染 / 交互）     │
-├─────────────────────────────┤
-│  领域层（规则 / 状态 / 计算）    │
-├─────────────────────────────┤
-│  数据层（lib / 配置）  │  ← 单一数据源
-└─────────────────────────────┘
-        ↑ 只允许向上依赖，禁止反向
+┌──────────────────────────────────────────────────────────┐
+│  Client 半（浏览器）  lib/client.js —— 全部 UI 都在这一个文件 │
+│  模型座位 · 设置分区 · 复盘面板 · 项目管理页 · 插件主区宽页      │
+└──────────────────────────┬───────────────────────────────┘
+                           │ fetch('/limbs/*') + x-limbs-token + 同源
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│  入口层   lib/host.js  apply()                            │
+│          注册工具 / 命令 / 技能 → 等 webServer → 挂各桥        │
+├──────────────────────────────────────────────────────────┤
+│  接口层   handoff-config.js / handoff-closeout.js          │
+│          handoff-create.js / review-store.js              │
+│          ← HTTP 适配、令牌与同源校验、参数收敛               │
+├──────────────────────────────────────────────────────────┤
+│  领域层   handoff.js（交接：令牌 / 热层 / 账表 / 收尾四道闸）  │
+│          handoff-actions.js（把界面动作接到 commitHandoff）  │
+│          www/http-origin.js（同源与令牌判据，全插件唯一一份） │
+├──────────────────────────────────────────────────────────┤
+│  数据层   model-management/levels.js（纯数据 + 纯函数）      │
+│          assets/skills/（随包技能）· locale/（文案）          │
+└──────────────────────────────────────────────────────────┘
+        ↑ 只允许向上依赖，禁止反向（领域层不许 import 接口层）
 ```
 
 | 层 | 放什么 | 不许做什么 |
 |---|---|---|
-| 数据层 | 表 / 配置 / 常量 | 不含逻辑、不引用上层 |
-| 领域层 | 规则、计算、状态机 | 不碰 UI、不碰 IO |
-| 表现层 | 界面、渲染、输入 | 不写业务规则 |
-| 入口层 | 组装、启动、路由 | 不写业务规则 |
+| 数据层 | `model-management/levels.js`（档位表与纯函数）、`assets/skills/`、`locale/` | 不含 IO、不 import 任何运行时包 |
+| 领域层 | `handoff.js`（账表解析 / 令牌 / 热层 / 四道闸）、`handoff-actions.js`、`http-origin.js` | 不碰 webserver 注册、不碰 React |
+| 接口层 | `handoff-config.js` / `handoff-closeout.js` / `handoff-create.js` / `review-store.js` | 不重复实现领域规则，只做适配与校验 |
+| 入口层 | `host.js` 的 `apply()`：注册与挂载顺序 | 不写业务规则 |
+| Client 半 | `client.js`（**只能有一个文件**，见 §三） | 不直接读写文件，一律走 `/limbs/*` |
+
+> ⚠️ 唯一的例外是 `host-status.js`：它只被入口层用（记录挂载结果），不参与业务，
+> 也不许被领域层反向 import。
 
 ---
 
@@ -89,7 +106,7 @@ lib/client.js  apply()
 
 | 目录 | 结构约束 | 平铺还是分模块 |
 |---|---|---|
-| `lib/` | **平铺**：`host.js` · `host-status.js` · `handoff.js` · `handoff-config.js` · `handoff-closeout.js` · `handoff-actions.js` · `handoff-create.js` · `review-store.js` · `skills.js` · `client.js` 全部直接躺在 `lib/` 根，之间只用相对路径 `./x.js` 互相 import。**唯一的子目录**是 `lib/model-management/`，里面只放 `levels.js`（纯数据 + 纯函数） | 平铺 + 一个专用子目录 |
+| `lib/` | **平铺**：`host.js` · `host-status.js` · `handoff.js` · `handoff-config.js` · `handoff-closeout.js` · `handoff-actions.js` · `handoff-create.js` · `review-store.js` · `skills.js` · `http-origin.js` · `client.js` 全部直接躺在 `lib/` 根，之间只用相对路径 `./x.js` 互相 import。**唯一的子目录**是 `lib/model-management/`，里面只放 `levels.js`（纯数据 + 纯函数） | 平铺 + 一个专用子目录 |
 | `lib/model-management/` | **只放纯数据 / 纯函数**，不许 import 任何运行时包、不许碰 IO —— 离线测试直接 import 它逐项核对 | 一个文件，不许再套子目录 |
 | `lib/client.js` | Client 半边**只能有一个文件**：`dsh.client` 没有 entry 字段，浏览器侧 `require` 只认已注册的包名。**不许另开 `<x>.client.js` 再 import**，新界面在同一个文件里新开一节 + 新 `<style id>` | 单文件，按节（section）分隔 |
 | `.dev/` | 离线测试 `.mjs`（`ELECTRON_RUN_AS_NODE=1` 跑）+ 只读排查脚本，**入库**（只忽略 `node_modules/`）。README 与各脚本自己的输出是测试清单的真源 | 平铺，一个测试一个文件 |
@@ -138,6 +155,7 @@ lib/client.js  apply()
 | 一个新界面（槽位件） | ① `lib/client.js` 里新开一节 + 新 `<style id>`（沿用踩坑录 #7「同 id 先 `remove` 再写」）② 在 `apply()` 里 `ctx.effect(() => slots.inject(...))` ③ **hook 必须无条件调用** —— 早返回会让 hook 顺序随状态变，React 会炸 ④ 侧栏页要分两步注册：先 `sidebarTabs.register`（声明 kind），再 `slots.inject` 给同 id 的正文与标题 | 不用新开 `<x>.client.js`（一个包只认一个 bundle）；不用改 `cordis.patch.yml`（客户端已在 `package.json` 的 `dsh.client` 里声明） |
 | 一个跨项目技能 | 放进 `assets/skills/<proj-xxx>/SKILL.md`（唯一源），frontmatter 的 `name` 必须 kebab-case 且与目录名一致，`description` 必须有 | 不用往任何项目的 `.dsh/skills/` 拷；不用改 `package.json` 的 `files`（已含 `assets`） |
 | 一个新档位（模块二） | ① `lib/model-management/levels.js` 的 `REASONING_LEVELS` 加一项（`id` 必须稳定）② 需要的话补 `mapLegacyReasoning` 的旧值映射 | 不用改 `client.js` 的 `MM_FALLBACK_LEVELS` 里的**数值**（测试会逐项比对两份，漏改会报红）；不用改保存校验的实现 |
+| 一条新的同源 / 令牌判据 | 改 `lib/http-origin.js`（**全插件唯一一份**，五处路由都 import 它） | 不许在任何路由文件里再写一遍 `isSameOrigin` —— 2026-12-05 审计就是五份各写一遍、其中一份还和别的行为不一致 |
 
 ---
 
@@ -145,14 +163,18 @@ lib/client.js  apply()
 
 ```
 要加的东西是"数据"还是"代码"？
-├─ 数据 → 进 lib，并在 字段说明.md 补一行
-│         └─ 加列 / 加表后：跑校验 → 重新加载 → 更新字段说明
+├─ 数据 → assets/skills/（随包技能）或 locale/（文案）
+│         └─ 技能加一份 SKILL.md，frontmatter 的 name 必须与目录名一致
 └─ 代码 → 它属于哪一层？（见 §一）
-          ├─ 领域规则 → 领域层，同层内平铺
-          ├─ 界面 / 渲染 → 表现层
-          └─ 工具 / 脚本 → Tests/ 或 scripts/
+          ├─ 领域规则（账表 / 令牌 / 闸门）→ lib/handoff.js 或新开 lib/handoff-<动作>.js
+          ├─ HTTP 适配            → lib/handoff-<名字>.js（照 handoff-closeout.js 的形态）
+          ├─ 界面 / 渲染          → lib/client.js 里新开一节（**不许另开文件**，见 §三）
+          └─ 验证 / 真机脚本      → .dev/（离线测试，入库）或 tools/（真机操作，入库、不进包）
                       ↓
            新增文件后：在本文件 §三/§五 登记一行（check_docs.py 会守）
+
+⚠️ 本工程**没有** `Tests/`、`scripts/`、`_delivery/`、`_archive/`，也**没有数据表**。
+   测试在 `.dev/`，工具在 `tools/`，随包数据在 `assets/`。别为了齐整去建空目录。
 ```
 
 ---

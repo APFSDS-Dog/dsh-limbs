@@ -37,7 +37,7 @@
 | 技术栈 | 原生 ESM JavaScript（**无构建步骤**）+ DSH 插件宿主 API（cordis） |
 | 当前阶段 | v0.2（v0.1.0 已发布上架） |
 | 数据源 | **无数据表** —— 插件只读写 JSON 配置与 `<DSH_HOME>` 下的状态文件（`dsh-limbs/`：模型档位、令牌、**复盘报告**） |
-| 发布物 | `lib/` · `assets/` · `Docs/` · `locale/` · `icon.svg` · `cordis.patch.yml` · `README.md`（见 `package.json` 的 `files`） |
+| 发布物 | `lib/` · `assets/` · `locale/` · `icon.svg` · `cordis.patch.yml` · `README.md`（**真源是 `package.json` 的 `files` 白名单，以它为准**）。⚠️ **`Docs/` 不进包** —— 它只留在仓库里给开发者看 |
 
 > ⚠️ **多机开发**：路径按 `hostname` 查表，别把某一台机器的盘符写成"工程根"。机器相关路径统一放 `Docs/tech/机器环境档案.md`。
 
