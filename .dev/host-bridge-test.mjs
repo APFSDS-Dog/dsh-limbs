@@ -178,8 +178,10 @@ try { apply(neverCtx) } catch { neverThrew = true }
 check('永远缺席时 apply 仍不抛错', !neverThrew)
 check('永远缺席时没有注册任何 /limbs 路由（如实空）', neverCtx.routes.length === 0,
   neverCtx.routes.join(','))
-check('永远缺席时系统提示词/交接工具仍在（模块七不依赖 webServer）',
-  neverCtx.registered.tools.includes('handoff_lookup'),
+check('永远缺席时状态工具仍在（不依赖 webServer）',
+  neverCtx.registered.tools.includes('limbs_state')
+  && neverCtx.registered.tools.includes('limbs_close')
+  && neverCtx.registered.tools.includes('limbs_render'),
   neverCtx.registered.tools.join(','))
 
 // ════════════════════════════════════════════════════════════════════
