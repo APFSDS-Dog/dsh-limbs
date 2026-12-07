@@ -159,9 +159,13 @@ CONFIG = {
     ],
 
     # 源码目录（用于「ARCHITECTURE 覆盖全部源文件」）
-    # 留空 = 跳过该检查；多个目录用列表
-    'source_dirs': [],
-    'source_exts': ('.h', '.cpp', '.c', '.cs', '.py', '.ts', '.go', '.rs'),
+    # 留空 = 跳过该检查；多个目录用列表。
+    # ⚠️ 只扫**直接子文件**、不递归 —— 子目录要显式列出来（`lib/` 平铺 + 一个子目录）。
+    # ⚠️ 新增一种源文件语言时，`.xxx` 必须同时加进 `source_exts`，否则等于没扫
+    #    （2026-12-05 审计发现的坑：`.js` 一直不在列表里，于是新建 lib 文件时这项
+    #     静默通过、毫无反应）。
+    'source_dirs': ['lib', 'lib/model-management'],
+    'source_exts': ('.js', '.mjs', '.h', '.cpp', '.c', '.cs', '.py', '.ts', '.go', '.rs'),
     'source_exclude': ('.generated.',),
 
     # 插件 / 依赖目录（用于「架构文档记录了全部插件」）—— 留空跳过
