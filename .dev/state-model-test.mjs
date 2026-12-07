@@ -30,8 +30,8 @@ import {
   nextTaskId,
   isoDate,
 } from '../lib/state.js'
-import { renderAll, renderProgress, renderStatus, renderDevlog, devlogSummary, devlogFileName } from '../lib/render.js'
-import { migrateFromLegacy, parseLegacyPending, parseLegacyLocked, parseLegacyLedger } from '../lib/migrate.js'
+import { renderAll, renderProgress, renderStatus, renderDevlog, devlogSummary, devlogFileName, rawProjectionPaths, splitSections } from '../lib/render.js'
+import { migrateFromLegacy, parseLegacyPending, parseLegacyLocked, parseLegacyLedger, parseLegacyStatus, buildLayout, parseLegacyDevlog } from '../lib/migrate.js'
 
 let pass = 0
 let fail = 0
@@ -141,7 +141,175 @@ try {
     check('已拍板是 Q9', locked.items[0]?.q === 'Q9')
   }
 
-  // ── 七、迁移：文件名保真
+  // ── 六b、布局：手写小节一个字不许丢（2026-12-07 修：整份重写会抹掉人写内容）
+  console.log('=== 六b、布局保留手写内容 ===')
+  {
+    const old = [
+      '# 项目进度',
+      '',
+      '## 一、为什么要有这份文件',
+      '',
+      '> 这段是**人写**的解释，绝对不能丢。',
+      '',
+      '## 二、任务账',
+      '',
+      '> 账表规则说明（人写）',
+      '',
+      '### v0.1.0 · 已发布',
+      '',
+      '| id | 标题 | 状态 | 结论 | 存档 | next |',
+      '|---|---|---|---|---|---|',
+      '| `t-20260101-01` | 甲 | `done` | 结论甲 | `t-20260101-01` | — |',
+      '',
+      '### v0.2 · 进行中',
+      '',
+      '| id | 标题 | 状态 | 结论 | 存档 | next |',
+      '|---|---|---|---|---|---|',
+      '| `t-20260102-01` | 乙 | `done` | 结论乙 | `t-20260102-01` | — |',
+      '',
+      '## 三、跨任务的卡点',
+      '',
+      '| # | 卡点 | 阻塞什么 | 需要谁 |',
+      '|---|---|---|---|',
+      '| 1 | **重要卡点** | 阻塞 | 人 |',
+      '',
+    ].join('\n')
+    const layout = buildLayout(old)
+    const ledgerSections = layout.sections.filter(s => s.kind === 'ledger')
+    check('账表只有一个小节（不重复画）', ledgerSections.length === 1, `实际 ${ledgerSections.length}`)
+    check('账表被抬到二级标题「任务账」下',
+      ledgerSections[0]?.level === 2 && /任务账/.test(ledgerSections[0]?.heading ?? ''),
+      `${ledgerSections[0]?.level} ${ledgerSections[0]?.heading}`)
+    check('阶段空壳 v0.2 被丢掉', !layout.sections.some(s => s.heading.includes('v0.2')))
+    check('手写小节「为什么」还在', layout.sections.some(s => s.kind === 'literal' && /为什么/.test(s.heading)))
+    check('手写小节「卡点」还在', layout.sections.some(s => s.kind === 'literal' && /卡点/.test(s.heading)))
+    const why = layout.sections.find(s => /为什么/.test(s.heading))
+    check('手写正文逐字保留', why.body.includes('这段是**人写**的解释'))
+    const kd = layout.sections.find(s => /卡点/.test(s.heading))
+    check('卡点表原样保留', kd.body.includes('重要卡点'))
+
+    // 渲染一遍，确认两条账行都在、且只出现一次
+    const state = createEmptyState({ name: '靶子' })
+    state.layout = { progress: layout.sections, progressPreamble: '', status: null, statusPreamble: '' }
+    state.ledger = [
+      { id: 't-20260101-01', title: '甲', status: 'done', conclusion: '结论甲', archive: 't-20260101-01', next: '—' },
+      { id: 't-20260102-01', title: '乙', status: 'done', conclusion: '结论乙', archive: 't-20260102-01', next: '—' },
+    ]
+    const text = renderProgress(state)
+    check('渲染含两条账行', text.includes('t-20260101-01') && text.includes('t-20260102-01'))
+    // 账行本身在「存档」列也会写一次 id，所以数**行数**而不是 id 出现次数
+    const ledgerRowLines = text.split(/\r?\n/).filter(line => /^\|\s*`t-/.test(line))
+    check('账表只有两行（不重复画）', ledgerRowLines.length === 2, `实际 ${ledgerRowLines.length} 行`)
+    check('表头只出现一次', text.split('| id | 标题 | 状态 |').length - 1 === 1)
+    check('渲染保留了手写解释', text.includes('这段是**人写**的解释'))
+    check('渲染保留卡点表', text.includes('重要卡点'))
+    check('没有连续两条分隔线', !/\n---\s*\n\s*\n?---/.test(text))
+  }
+
+  // ── 六c、格式保真（2026-12-07 在真实文档上踩过的五个坑）
+  console.log('=== 六c、格式保真 ===')
+  {
+    // 坑① 表格单元里的反引号不能无脑剥
+    const ledgerMd = [
+      '| id | 标题 | 状态 | 结论 | 存档 | next |',
+      '|---|---|---|---|---|---|',
+      '| `t-20260101-01` | 甲 | `done` | 结论 | `t-20260101-01` | `lib/` 平铺 11 个 |',
+      '',
+    ].join('\n')
+    const { rows } = parseLegacyLedger(ledgerMd)
+    check('包裹用的反引号被剥掉（id/状态）', rows[0].id === 't-20260101-01' && rows[0].status === 'done')
+    check('★ 内容里的反引号不被剥', rows[0].next === '`lib/` 平铺 11 个', rows[0].next)
+
+    // 坑② 生成类小节里的「核对日期」要剥掉，否则渲染出来重复
+    const statusMd = [
+      '## 二、实测状态快照',
+      '',
+      '**核对日期：2026-12-01**',
+      '',
+      '| 项 | 实测值 | 怎么核的 |',
+      '|---|---|---|',
+      '| 源码 | 10 个 | 数了一遍 |',
+      '',
+    ].join('\n')
+    const status = parseLegacyStatus(statusMd)
+    check('核对日取到', status.checkedAt === '2026-12-01')
+    const layout2 = buildLayout(statusMd)
+    const factsSection = layout2.sections.find(s => s.kind === 'facts')
+    check('★ 生成类小节的正文不含「核对日期」（避免重复渲染）',
+      !/核对日期/.test(factsSection?.body ?? ''), factsSection?.body)
+
+    // 坑③ 工程身份表必须当 literal（状态模型只有三个字段，重画会砍掉其余）
+    const identityMd = [
+      '## 一、工程身份',
+      '',
+      '| 项 | 内容 |',
+      '|---|---|',
+      '| 项目名 | X |',
+      '| 领域 / 定位 | 很重要的一行 |',
+      '| 技术栈 | ESM |',
+      '',
+    ].join('\n')
+    const layout3 = buildLayout(identityMd)
+    const identitySection = layout3.sections.find(s => /工程身份/.test(s.heading))
+    check('★ 工程身份判为 literal（不被重画）', identitySection?.kind === 'literal', identitySection?.kind)
+    check('★ 工程身份正文原样保留', /很重要的一行/.test(identitySection?.body ?? ''))
+
+    // 坑④ 文档前言原样保留
+    const withPreamble = [
+      '# 项目进度',
+      '',
+      '> 本文件管「任务」，PROJECT_STATUS.md 管「项目」。',
+      '> 最后更新：2026-12-01',
+      '',
+      '## 一、任务账',
+      '',
+      '| id | 标题 | 状态 | 结论 | 存档 | next |',
+      '|---|---|---|---|---|---|',
+      '| `t-20260101-01` | 甲 | `done` | 结论 | `t-20260101-01` | — |',
+      '',
+    ].join('\n')
+    const layout4 = buildLayout(withPreamble)
+    check('前言被拆出来', /本文件管「任务」/.test(layout4.preamble))
+    const state4 = createEmptyState({ name: 'X' })
+    state4.layout = { progress: layout4.sections, progressPreamble: layout4.preamble, status: null, statusPreamble: '' }
+    state4.ledger = [{ id: 't-20260101-01', title: '甲', status: 'done', conclusion: '结论', archive: 't-20260101-01', next: '—' }]
+    const text4 = renderProgress(state4)
+    check('★ 渲染保留了前言', /本文件管「任务」/.test(text4))
+    check('★ 前言里的日期不被重复加一遍', (text4.match(/最后更新：/g) || []).length === 1,
+      `出现 ${(text4.match(/最后更新：/g) || []).length} 次`)
+  }
+
+  // ── 六d、历史 devlog 原样输出（rawBody）
+  console.log('=== 六d、历史 devlog 原样输出 ===')
+  {
+    const original = [
+      '# t-20260101-01 · 旧任务',
+      '',
+      '> `id` `t-20260101-01` ｜ 2026-01-01 ｜ 状态 **done**（已合并）',
+      '> 从老账本迁入（2026-01-01 拆分）',
+      '',
+      '## goal',
+      '',
+      '目标',
+      '',
+      '## 收尾补记',
+      '',
+      '补记内容',
+      '',
+    ].join('\n')
+    const task = parseLegacyDevlog('t-20260101-01', original, 't-20260101-01_旧任务.md')
+    check('rawBody 存了全文', task.rawBody === original)
+    check('状态行带括号说明', task.statusLine.includes('（已合并）'))
+    check('引用笔记被取出', task.notes.includes('从老账本迁入'))
+    check('额外章节被取出', task.extra.includes('收尾补记'))
+    check('★ 渲染原样输出（逐字节相同）', renderDevlog(task) === original,
+      '渲染结果与原文不同 —— 历史档案被改写了')
+
+    const state = createEmptyState({ name: 'X' })
+    state.tasks = [task]
+    const raw = rawProjectionPaths(state)
+    check('rawProjectionPaths 标出了历史档案', raw.size === 1)
+  }
   console.log('=== 七、迁移端到端 ===')
   {
     const proj = await mkdtemp(join(tmpdir(), 'limbs-mig-'))
