@@ -359,7 +359,9 @@ try {
     check('只扫文件头（正文深处同名行不动）', bumpProgressDate(deep, day).changed === false)
   }
 
-  // ── 12. 收尾 + 提交之后，自检必须仍是 17/17（真仓库，只读校验）──────
+  // ── 12. 收尾 + 提交之后，自检必须仍然全绿（真仓库，只读校验）──────
+  // 2026-12-07 自检换成纯 PowerShell（R30）：判据从「检查项 17/17」改成
+  // 「通过 N / 失败 0」。**不写死项数** —— 项数会随检查增删而变，写死就是假红。
   log('== 12. 真仓库收尾后的自检基线')
   {
     const { execFile } = await import('node:child_process')
@@ -369,11 +371,11 @@ try {
         (error, stdout, stderr) => done({ code: error === null ? 0 : 1, text: `${stdout ?? ''}${stderr ?? ''}` }))
     })
     const ps = await run(['/c', 'pwsh -NoProfile -File ./check-docs.ps1'], decodeURIComponent(root))
-    const passedLine = (ps.text.split('\n').find((line) => line.includes('检查项')) ?? '').trim()
+    const summaryLine = (ps.text.split('\n').find((line) => /通过 \d+ \/ 失败 \d+/.test(line)) ?? '').trim()
     const totalLine = (ps.text.split('\n').find((line) => line.includes('总检')) ?? '').trim()
     check('真仓库自检 exit 0', ps.code === 0, totalLine)
-    check('检查项 17/17 通过', /17\/17/.test(passedLine), passedLine)
-    check('没有「项提示」', !/项提示/.test(passedLine), passedLine)
+    check('自检输出里有汇总行（跑起来了）', summaryLine !== '', ps.text.slice(0, 200))
+    check('自检零失败', /失败 0/.test(summaryLine), summaryLine)
     check('总检是全部通过', /全部通过/.test(totalLine), totalLine)
   }
 } finally {

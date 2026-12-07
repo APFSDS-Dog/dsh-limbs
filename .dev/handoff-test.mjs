@@ -823,17 +823,23 @@ await writeFile(join(cloneRoot, '.dsh', 'handoff.yaml'), 'write: true\nledgerRec
   check('真写成功（wrote=true）', greenRun.wrote === true, JSON.stringify(greenRun.reason))
   check('真写后自检通过', greenRun.check?.ok === true, JSON.stringify(greenRun.check?.code))
 
-  // ⚠️ 最值钱的一条：证明「任务账存档已入库」这一项是**真跑绿的**，
-  // 不是被跳过的。副本以前没有 .git，那一项永远走 `⏭️ 跳过` —— 跳过看着和通过
-  // 一样都是绿的，于是一个必然失败的死锁藏了一整轮（踩坑录 #17）。
+  // ⚠️ 最值钱的一条：证明「账本存档已入库」这一项是**真跑绿的**，不是被跳过的。
+  // 副本以前没有 .git，那一项永远走 `[SKIP]` —— 跳过看着和通过一样舒服，
+  // 于是一个必然失败的死锁藏了一整轮（踩坑录 #17）。
+  //
+  // 2026-12-07 自检换纯 PowerShell（R30）：标记从 `✅`/`⏭️` 变成 `[OK]`/`[SKIP]`；
+  // 检查项名也从「任务账存档已入库」统一成「账本存档已入库」。
+  //
+  // ⚠️ 匹配时要取**带标记的那一行**，不是段落标题：输出里既有 `[1] 账本存档已入库`
+  // （段头）也有 `  [OK]   账本存档已入库  (…)`（结果行）。只按名字找会先命中段头。
   const greenOutput = String(greenRun.check?.output ?? '')
-  check('自检里「任务账存档已入库」这一项真跑了（不是跳过）',
-    greenOutput.includes('任务账存档已入库')
-    && !/⏭️\s+任务账存档已入库/.test(greenOutput),
-    greenOutput.split('\n').find(line => line.includes('任务账存档已入库')) ?? '（输出里没有这一项）')
-  check('自检里「任务账存档已入库」这一项是 ✅',
-    /✅ 任务账存档已入库/.test(greenOutput),
-    greenOutput.split('\n').find(line => line.includes('任务账存档已入库')) ?? '（输出里没有这一项）')
+  const archiveLine = greenOutput.split('\n').find(line => /\[(OK|FAIL|SKIP)\]/.test(line) && line.includes('存档已入库')) ?? ''
+  check('自检里「账本存档已入库」这一项真跑了（不是跳过）',
+    archiveLine !== '' && !/\[SKIP\]|⏭️/.test(archiveLine),
+    archiveLine || '（输出里没有带标记的这一项）')
+  check('自检里「账本存档已入库」这一项是绿的',
+    /\[OK\]|✅/.test(archiveLine),
+    archiveLine || '（输出里没有带标记的这一项）')
 
   const afterGreen = (await readdir(cloneDevlogDir)).filter(n => n.startsWith('t-')).sort()
   check('devlog 真的出现了', afterGreen.length === cloneDevlogsBefore.length + 1,

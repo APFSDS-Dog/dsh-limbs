@@ -8,9 +8,9 @@ agent_created: true
 
 > **本技能只管一件事：策划进来之后、动手之前那一段。**
 > 📘 **讨论协议**（拆解过程中要拍板）→ 技能 **`proj-discussion`**
-> 📘 **进度与台账**（拆出来的任务怎么记账）→ 技能 **`proj-progress-log`**
+> 📘 **收尾与记账**（拆出来的任务怎么记）→ 技能 **`proj-closeout`**
 > 📘 **任务收尾**（做完要写日志）→ 技能 **`proj-closeout`**
-> 📘 **职责边界的唯一源** → 仓库根 **`DOCS_LAYOUT.md`**
+> 📘 **状态模型**（账本 / 待拍板真的存在哪）→ `.dsh/limbs/state.json`（插件管，别手改）
 
 ## 0. 什么时候用
 
@@ -144,6 +144,6 @@ agent_created: true
 |---|---|
 | 项目指令（仓库根 `AGENTS.md`） | **硬契约** |
 | 技能 `proj-discussion` | 拆解过程中要拍板 → 六列 Q 清单 |
-| 技能 `proj-progress-log` | 任务账怎么维护 |
+| 技能 `proj-closeout` | 收尾与记账 |
 | 技能 `proj-closeout` | 做完一件事怎么收尾 |
-| 仓库根 `DOCS_LAYOUT.md` | **职责边界的唯一源** |
+| `.dsh/limbs/state.json` | **状态真源** —— 账本 / 待拍板住这里 |

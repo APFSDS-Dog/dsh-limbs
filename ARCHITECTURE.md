@@ -1,8 +1,9 @@
 # 工程架构与代码规则 ·《dsh-limbs》
 
-> ⚠️ **与本仓库的 `DOCS_LAYOUT.md` 分工明确，不许互抄**：
-> **`DOCS_LAYOUT.md` 管「文档该放哪」；本文件管「工程长什么样、代码规则是什么」。**
-> 那边管文档归属，这边管工程分层 —— 不重复。
+> 本文件管**工程长什么样、代码规则是什么**。
+> 文档该放哪、每份写什么 → 2026-12-07 起不再单设规则文件（旧的 `DOCS_LAYOUT.md`
+> 已归档到 `Docs/archive/legacy-docs/`）：**状态在 `.dsh/limbs/state.json`，
+> 其余文档按 §三 的目录职责放。**
 >
 > 最后核对：2026-12-07
 
@@ -116,7 +117,7 @@ lib/client.js  apply()
 | `.dev/` | 离线测试 `.mjs`（`ELECTRON_RUN_AS_NODE=1` 跑）+ 只读排查脚本，**入库**（只忽略 `node_modules/`）。README 与各脚本自己的输出是测试清单的真源 | 平铺，一个测试一个文件 |
 | `tools/` | 真机操作 / 造临时靶子 / 诊断脚本（`.ps1` / `.mjs` / `.py`），**入库**；不进发布包 | 平铺 |
 | `assets/` | **随包发布的数据**，目前只有 `assets/skills/`（每个技能一个 `<proj-xxx>/SKILL.md`）。`package.json` 的 `files` 必须含 `"assets"` | 一个技能一个目录 |
-| `Docs/` | 文档（含随包发布的插件文档）；文档归属与登记规则**见 `DOCS_LAYOUT.md`**，本节不管 | 按 `DOCS_LAYOUT.md` |
+| `Docs/` | 文档（含随包发布的插件文档）。**状态类内容不在这里**（那是 `.dsh/limbs/state.json`）；这里放设计稿、踩坑录、机器环境档案这类人读资料 | 按性质分 `design/` `tech/` `archive/` |
 | `locale/` | 插件条目多语言（`zh.json` / `en.json`），经 `package.json` 的 `exports` 里的 `./locale/*.json` 对外 | 平铺，一门语言一个文件 |
 | `.dsh/` | 项目级配置（`handoff.yaml` = 模块七真写闸）。**只忽略 `handoff.yaml` 这一份**，不是整目录 —— `write: true` 一旦入库就等于「默认允许真写」，别人 clone 下来直接能改台账。另有两处：`.dsh/limbs-rules.md`（插件规则，**必须入库**）与 `.dsh/limbs/state.json`（**状态模型真源，不入库** —— 投影出的 Markdown 已是备份） | 单文件忽略 + 一个子目录忽略 |
 | `shots/` · `_tmp/` | 真机证据图 · 草稿与临时产物 | ✅ 忽略 |

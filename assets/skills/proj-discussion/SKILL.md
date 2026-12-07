@@ -8,9 +8,8 @@ agent_created: true
 
 > **本技能管讨论的全过程：怎么开 → 清单怎么列 → 状态怎么管 → 结论怎么落。**
 > 📘 **任务收尾**（写日志 / 台账 / memory，口令「任务收尾」）→ 技能 **`proj-closeout`**
-> 📘 **文档更新流程**（跨文件统一调整、单源核对）→ 技能 **`proj-doc-update`**
 > 📘 **任务分工与提示词**（讨论定完谁来干）→ 技能 **`proj-handoff`**
-> 📘 **职责边界的唯一源** → 仓库根 **`DOCS_LAYOUT.md`**
+> 📘 **状态模型**（账本 / 待拍板真的存在哪）→ `.dsh/limbs/state.json`（插件管，别手改）
 
 ## 0. 什么时候用
 
@@ -36,7 +35,7 @@ agent_created: true
 | --- | --- | --- |
 | **一次能聊完**（绝大多数） | `_tmp/<主题>_草稿.md`（或工作区） | ❌ 已在 `.gitignore` |
 | **一次聊不完 / 要跨会话续** | `Docs/discussions/YYYY-MM-DD_<主题>.md` | ✅ |
-| 已拍板 | `PROJECT_PROGRESS.md` §3.3 ／ `Docs/design/` ／ `ARCHITECTURE.md` ／ `DOCS_LAYOUT.md` | ✅ 唯一源 |
+| 已拍板 | `.dsh/limbs/state.json` 的 `locked`（投影进 `PROJECT_PROGRESS.md`）／`Docs/design/` ／ `ARCHITECTURE.md` | ✅ 真源唯一 |
 
 - 讨论是**过程**，对话结束即失效 —— 草稿**不进工程**（不入库、不进 `Docs/`）
 - 草稿骨架套 **§4.3 三区骨架**
@@ -152,16 +151,22 @@ agent_created: true
 
 ## 4.1 分流表（**权威**）
 
+> **2026-12-07 起**：待拍板与已拍板不再手写进 Markdown —— 插件持有状态模型，
+> 决策是 `state.json` 里的数据结构，Markdown 是投影。所以「落」= **调工具**。
+
 | 结论类型 | 去处 |
 | --- | --- |
-| 待拍板项（还没定） | `PROJECT_PROGRESS.md` **§3.3 待拍板清单（唯一源）** |
-| 已拍板的决策 | 同上表的「已拍板」区（**当场上账，没上账的决定等于没决定**） |
-| 设计结论 | `Docs/design/` 对应章（走技能 `proj-doc-update`） |
+| 待拍板项（还没定） | 真源 `.dsh/limbs/state.json` 的 `pending`（渲染进 `PROJECT_PROGRESS.md` §待拍板）。当前工具面还没开放写入，**先记在本轮回复与草稿里，并明确告诉项目主「这条还没上账」** |
+| 已拍板的决策 | 同上 `locked`（**当场上账，没上账的决定等于没决定**） |
+| 设计结论 | `Docs/design/` 对应章（手写文档，插件不碰） |
 | 工程约定 | `ARCHITECTURE.md` |
-| 文档规则 | `DOCS_LAYOUT.md` |
-| 讨论过程留痕（跨会话才建） | `Docs/discussions/YYYY-MM-DD_<主题>.md`（职责见 `DOCS_LAYOUT.md` §一 ⑭） |
+| 讨论过程留痕（跨会话才建） | `Docs/discussions/YYYY-MM-DD_<主题>.md` |
 
 ⚠️ **不拖到下次** —— 对话结束前做完。**没上账的决定等于没决定**，下个对话必然遗失。
+
+> ⚠️ **别手改 `PROJECT_PROGRESS.md` 的待拍板表** —— 那是投影，手改会被下次渲染覆盖。
+> 现在的正确做法：把结论写进对话 + 草稿，并在收尾时用 `limbs_close` 记一条任务，
+> 把待拍板的变更写进 `confirmed_facts` 段，等状态写入能力开放后再补进 `pending`。
 
 ## 4.2 为什么定版不落到表格 / 待办面板
 
@@ -217,8 +222,7 @@ agent_created: true
 
 ## 6.2 边界
 
-- **`Docs/design/` 各章行内的「待定」归 `proj-doc-update` 管** —— 本协议**只汇总、不搬动**，
-  不碰那些散点（它们是设计上下文的一部分）
+- **`Docs/design/` 各章行内的「待定」**是设计上下文的一部分 —— 本协议**只汇总、不搬动**
 - **讨论 ≠ 收尾** —— 讨论产出是草稿 + 结论分流；写日志 / 台账要等口令「任务收尾」（见 `proj-closeout`）
 
 ---
@@ -229,9 +233,9 @@ agent_created: true
 | --- | --- |
 | 项目指令（仓库根 `AGENTS.md`） | **硬契约** —— 本技能是它【协作】里讨论那条拆出来的 |
 | 技能 `proj-handoff` | 讨论定完「谁来干」、五段式提示词 |
-| 技能 `proj-doc-update` | 文档更新流程（设计结论的去处） |
-| 技能 `proj-closeout` | 任务收尾（口令「任务收尾」） |
-| 仓库根 `DOCS_LAYOUT.md` | **职责边界的唯一源** |
+| 技能 `proj-closeout` | 收尾（口令「任务收尾」/「阶段收尾」） |
+| 技能 `proj-intake` | 接到策划先拆解 |
+| `.dsh/limbs/state.json` | **状态真源** —— 账本 / 待拍板 / 事实住这里，Markdown 是投影 |
 
 > 📌 **沿革**：本技能由「讨论协议」与「讨论清单状态机」两份合并而成 ——
 > 两者内容不重复但模板与触发词互相撞车，合并后一套到底。

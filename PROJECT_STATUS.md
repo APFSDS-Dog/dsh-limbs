@@ -1,3 +1,5 @@
+# 项目状态总账 · dsh-limbs
+
 # 项目状态总账 ·《dsh-limbs》
 
 > **本文件只装「半年后仍成立」的事** —— 它是**地图与索引**，不是流水账。
@@ -9,7 +11,6 @@
 > `check_docs.py` 会守这一行：日期早于本文件最后一次 git 提交时给 ⚠️，写坏成非 `YYYY-MM-DD` 则报红。
 
 ---
-
 ## 〇、权威性地图（想知道什么 → 看哪份）
 
 | 想知道 | 去哪 |
@@ -26,7 +27,6 @@
 | 重复用的流程 | 技能（清单见 `DOCS_LAYOUT.md` §一 ⑨） |
 
 ---
-
 ## 一、工程身份
 
 | 项 | 内容 |
@@ -42,7 +42,6 @@
 > ⚠️ **多机开发**：路径按 `hostname` 查表，别把某一台机器的盘符写成"工程根"。机器相关路径统一放 `Docs/tech/机器环境档案.md`。
 
 ---
-
 ## 二、实测状态快照
 
 > ⚠️ 本小节**是唯一允许写具体数字的地方** —— 因为它标了核对日期，是"**当时的事实**"，不是永久断言。
@@ -62,6 +61,7 @@
 | 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；`peerDependencies` 只有 **`@deepseek-ai/schemastery`（`>=3.18.2`，`peerDependenciesMeta` 标 `optional: true`，模块三 Host Config 用）** 一项。`react` / `cordis` 由宿主注入，**不在 peer 声明里** | `package.json` 的 `peerDependencies` / `peerDependenciesMeta` |
 | 离线测试 | **不写死套数与条数** —— 模型管理 / UI 壳 / 复盘 / **复盘落盘** / **落点冒烟** / 设置跳转 / 窗口交接 / 模块八配置 / 模块八一级页 / 模块八二级页 / **模块八新建项目** / **模块八初始化三入口** / **模块八登记新工作区** / **收尾四道闸** / **收尾失败路径** / **同源判据** / **Host 三桥挂载** / **模块八全局默认层** / **模块九技能**，另有选择器回归；清单与条数都以 `README.md` §开发 与各脚本自己的输出为准。⚠️ `closeout-test` 需要 spawn 自检命令，**在 workspace-write 沙箱下必然失败**（`spawn EPERM`），要全权限才跑得完 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
 | `/limbs/*` 路由 | **八条**（档位 1 / 复盘 2 / 交接 5），三个桥位（`modelSettings` / `review` / `handoff`）各登记各的；真机以 `<DSH_HOME>/dsh-limbs/host-status.json` 的 `bridges` 为准；源码以 `lib/*.js` 里 `export const …ROUTE = '/limbs/…'` 的常量为准（`lib/client.js` 里的同名路径串是客户端回退默认值，不新增路由） | 同上文件；`tools/host-diagnose.ps1` |
+
 ---
 
 ## 三、目录职责
@@ -86,7 +86,6 @@
 > **`.dev/` 的脚本为什么入库**（2026-11-21）：它们是「怎么验证」的唯一载体，曾因不进 git 丢过一次（被压成一行、无备份）。发布边界由 `package.json` 的 `files` 白名单控制，不需要 gitignore 兜底。`.dsh/handoff.yaml` 相反 —— `write: true` 入库等于「默认允许真写」，必须整份忽略。
 
 ---
-
 ## 四、外部依赖与工具
 
 | 工具 / 服务 | 用途 | 备注 |
@@ -97,7 +96,6 @@
 | awesome-dsh-plugin 市场 | 收录条目 | 条目名 **全小写** `apfsds-dog__dsh-limbs.yml`（上架时冻结的形态，**不改**），已合并 |
 
 ---
-
 ## 五、当前阶段与指针
 
 - **当前阶段**：v0.2 → 详情见 `PROJECT_PROGRESS.md`

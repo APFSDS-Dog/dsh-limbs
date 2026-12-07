@@ -1,85 +1,201 @@
-﻿# check-docs.ps1 —— 文档自检的 Windows 启动器（check_docs.py 的壳）
+# check-docs.ps1 —— 文档自检（纯 PowerShell，不依赖 Python）
 #
-# 为什么需要它：
-#   `python` 常常不在 PATH 上。本机 PATH 里的 python 是 Microsoft Store 的
-#   **0 字节占位别名**，直接跑 `python check_docs.py` 会得到 exit 9009；
-#   而 DSH（DeepSeek Harness）自带的 Python 在 <DSH_HOME>\dsh-runtimes\ 下，
-#   路径带版本号、会随升级变化 —— 所以这里用通配找，**不写死**。
+# ── 2026-12-07 改版（R30）──────────────────────────────────────────────
+#
+# 旧版这个文件只是 `check_docs.py`（898 行）的启动壳，为的是绕开「PATH 上的
+# python 是 Microsoft Store 0 字节占位别名」这个坑。现在那个 py 连同它守护的
+# 旧文档体系一起退场了（R8 / Q40），本脚本改成**独立实现**，不再依赖 Python。
+#
+# **保留哪几条**：只留「错了会导致真损失」的，其余随体系一起退场。
+#
+#   ① 账本存档已入库   —— `Docs/devlog/` 里每份被账本引用的文件都要在 git 里。
+#                         磁盘上有 ≠ 能 clone 得到；这条最容易本机自测全绿、
+#                         换台机器断链。
+#   ② 源文件已登记     —— `lib/*.js` 每个都要在 ARCHITECTURE.md 里出现。
+#                         新增文件忘了登记，半年后没人认得出它是干什么的。
+#   ③ 迁移/投影一致性   —— 若 `.dsh/limbs/state.json` 存在，投影出来的
+#                         `PROJECT_PROGRESS.md` 里必须含有账本里每一个 id。
+#                         防的是「手改投影把账行删了」这种事。
+#
+# **删掉了哪 15 条**：占位符检查、引用存在性、INDEX 登记、DOCS_LAYOUT 覆盖、
+# 膨胀文档、职责边界启发式、最后核对日期、账表格式……它们守的是「旧文档体系
+# 自不自洽」，而那套体系已经归档，没有对象可守。
 #
 # 用法：
 #   pwsh -File .\check-docs.ps1
-#   powershell -ExecutionPolicy Bypass -File .\check-docs.ps1
-#   指定解释器：  pwsh -File .\check-docs.ps1 -Python "D:\...\python.exe"
-#
-# 退出码与 check_docs.py 一致：0 = 全绿，1 = 有未通过项，2 = 找不到 Python。
+# 退出码：0 = 全绿，1 = 有未通过项
 
 [CmdletBinding()]
-param(
-    [string]$Python = ''
-)
+param()
 
 $ErrorActionPreference = 'Stop'
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$target = Join-Path $here 'check_docs.py'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $root
 
-if (-not (Test-Path -LiteralPath $target)) {
-    Write-Host "找不到 check_docs.py（应与本脚本同目录）：$target" -ForegroundColor Red
-    exit 2
+# ⚠️ 必须把输出编码钉成 UTF-8。
+#
+# 2026-12-07 实测：被 `execFile` 以管道捕获时，Windows 控制台默认代码页（936 / GBK）
+# 会把中文输出吐成乱码，测试里按中文匹配断言就永远失败 —— 现象是「自检明明跑绿了，
+# 测试却说输出里没有这一项」。手工在终端跑是正常的，只有捕获时才坏，最容易误判。
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { /* 宿主不支持就跳过 */ }
+
+$pass = 0
+$fail = 0
+$skipped = 0
+
+function Pass([string]$name, [string]$detail = '') {
+    $script:pass++
+    $line = "  [OK]   $name"
+    if ($detail) { $line += "  ($detail)" }
+    Write-Host $line -ForegroundColor Green
 }
 
-# 只认真解释器：Store 的占位别名是 0 字节
-function Test-RealExe([string]$path) {
-    if ([string]::IsNullOrWhiteSpace($path)) { return $false }
-    try { $item = Get-Item -LiteralPath $path -ErrorAction Stop } catch { return $false }
-    return ($item.Length -gt 0)
+function Fail([string]$name, [string]$detail = '') {
+    $script:fail++
+    Write-Host "  [FAIL] $name" -ForegroundColor Red
+    if ($detail) { Write-Host "         $detail" -ForegroundColor Red }
 }
 
-$candidates = New-Object System.Collections.Generic.List[string]
-if ($Python) { $candidates.Add($Python) }
-
-# ① PATH 上的 python / python3
-foreach ($name in @('python', 'python3')) {
-    $cmd = Get-Command $name -ErrorAction SilentlyContinue
-    if ($cmd -and $cmd.Source) { $candidates.Add($cmd.Source) }
+function Skip([string]$name, [string]$why) {
+    $script:skipped++
+    Write-Host "  [SKIP] $name  ($why)" -ForegroundColor Yellow
 }
 
-# ② py 启动器（能问到真实解释器路径就更好）
-$pyLauncher = Get-Command 'py' -ErrorAction SilentlyContinue
-if ($pyLauncher -and (Test-RealExe $pyLauncher.Source)) {
-    try {
-        $real = & $pyLauncher.Source -c "import sys;print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $real) { $candidates.Add($real.Trim()) }
-    } catch { }
-}
+Write-Host '=============================================================='
+Write-Host ' 文档自检（纯 PowerShell）'
+Write-Host '=============================================================='
 
-# ③ DSH 自带运行时（目录名带版本，用通配，别写死）
-if ($env:DSH_HOME) {
-    $runtimes = Join-Path $env:DSH_HOME 'dsh-runtimes'
-    Get-ChildItem -LiteralPath $runtimes -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-        $candidates.Add((Join-Path $_.FullName 'dependencies\python\python.exe'))
+# ─────────────────────────────────────────────────────────────────────
+# ① 账本存档已入库
+# ─────────────────────────────────────────────────────────────────────
+Write-Host ''
+Write-Host '[1] 账本存档已入库'
+
+$progressPath = Join-Path $root 'PROJECT_PROGRESS.md'
+if (-not (Test-Path -LiteralPath $progressPath)) {
+    Skip '账本存档已入库' '项目里没有 PROJECT_PROGRESS.md'
+}
+else {
+    # 从账表里取出所有「存档」列不是 — 的 id
+    $archived = New-Object System.Collections.Generic.List[string]
+    foreach ($line in (Get-Content -LiteralPath $progressPath -Encoding UTF8)) {
+        if ($line -notmatch '^\|\s*`(t-\d{8}-\d{2})`') { continue }
+        $cells = $line.Trim().TrimStart('|').TrimEnd('|').Split('|')
+        if ($cells.Count -lt 6) { continue }
+        $archive = $cells[4].Trim().Trim('`').Trim()
+        if ($archive -and $archive -ne '—' -and $archive -ne '-') { $archived.Add($archive) }
+    }
+
+    if ($archived.Count -eq 0) {
+        Pass '账本存档已入库' '账表里没有需要冷存档的行'
+    }
+    else {
+        # 用 git ls-files 而不是查磁盘：磁盘上有 ≠ 能 clone 得到
+        $tracked = & git ls-files -z -- Docs/devlog 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Skip '账本存档已入库' 'git 不可用'
+        }
+        else {
+            $trackedSet = @{}
+            foreach ($p in ($tracked -join '' -split "`0")) {
+                if ($p) { $trackedSet[$p] = $true }
+            }
+            $missing = New-Object System.Collections.Generic.List[string]
+            foreach ($id in $archived) {
+                $hit = $trackedSet.Keys | Where-Object { $_ -like "Docs/devlog/$id`_*" }
+                if (-not $hit) { $missing.Add($id) }
+            }
+            if ($missing.Count -eq 0) {
+                Pass '账本存档已入库' "$($archived.Count) 份都在 git 里"
+            }
+            else {
+                Fail '账本存档已入库' ("未入库或不存在：" + (($missing | Select-Object -First 8) -join ', '))
+            }
+        }
     }
 }
 
-# ④ 常见安装位置
-foreach ($p in @(
-        "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
-        'C:\Python313\python.exe',
-        'C:\Python312\python.exe',
-        'C:\Python311\python.exe'
-    )) { $candidates.Add($p) }
+# ─────────────────────────────────────────────────────────────────────
+# ② 源文件已登记
+# ─────────────────────────────────────────────────────────────────────
+Write-Host ''
+Write-Host '[2] 源文件已登记到 ARCHITECTURE.md'
 
-$chosen = $candidates | Where-Object { Test-RealExe $_ } | Select-Object -First 1
-if (-not $chosen) {
-    Write-Host '找不到可用的 Python。' -ForegroundColor Red
-    Write-Host 'PATH 上的 python 可能是 Microsoft Store 的 0 字节占位别名（跑起来是 exit 9009）。'
-    Write-Host '两个办法，选一个：'
-    Write-Host '  1) 装 Python 3 并勾选 "Add python.exe to PATH"：https://www.python.org/downloads/'
-    Write-Host '  2) 用 DSH 自带 Python：pwsh -File .\check-docs.ps1 -Python "<DSH_HOME>\dsh-runtimes\<版本>\dependencies\python\python.exe"'
-    exit 2
+$archPath = Join-Path $root 'ARCHITECTURE.md'
+if (-not (Test-Path -LiteralPath $archPath)) {
+    Skip '源文件已登记' '项目里没有 ARCHITECTURE.md'
+}
+else {
+    $archText = Get-Content -LiteralPath $archPath -Raw -Encoding UTF8
+    $sources = @()
+    foreach ($dir in @('lib', 'lib/model-management')) {
+        $full = Join-Path $root $dir
+        if (-not (Test-Path -LiteralPath $full)) { continue }
+        $sources += Get-ChildItem -LiteralPath $full -File -Filter '*.js' | Select-Object -ExpandProperty Name
+    }
+    $unregistered = @()
+    foreach ($name in $sources) {
+        if ($archText -notmatch [regex]::Escape($name)) { $unregistered += $name }
+    }
+    if ($unregistered.Count -eq 0) {
+        Pass '源文件已登记' "$($sources.Count) 个文件都在"
+    }
+    else {
+        Fail '源文件已登记' ("未在 ARCHITECTURE.md 出现：" + ($unregistered -join ', '))
+    }
 }
 
-Write-Host "Python: $chosen"
-& $chosen $target @args
-exit $LASTEXITCODE
+# ─────────────────────────────────────────────────────────────────────
+# ③ 迁移/投影一致性（只在有状态文件时检查）
+# ─────────────────────────────────────────────────────────────────────
+Write-Host ''
+Write-Host '[3] 投影与真源一致'
+
+$statePath = Join-Path $root '.dsh/limbs/state.json'
+if (-not (Test-Path -LiteralPath $statePath)) {
+    Skip '投影与真源一致' '这个项目还没迁移到状态模型（无 .dsh/limbs/state.json）'
+}
+elseif (-not (Test-Path -LiteralPath $progressPath)) {
+    Skip '投影与真源一致' '项目里没有 PROJECT_PROGRESS.md'
+}
+else {
+    try {
+        $state = Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $progressText = Get-Content -LiteralPath $progressPath -Raw -Encoding UTF8
+        $ledgerIds = @()
+        foreach ($row in $state.ledger) {
+            if ($row.id) { $ledgerIds += [string]$row.id }
+        }
+        $lost = @()
+        foreach ($id in $ledgerIds) {
+            if ($progressText -notmatch [regex]::Escape("``$id``")) { $lost += $id }
+        }
+        if ($lost.Count -eq 0) {
+            Pass '投影与真源一致' "账本 $($ledgerIds.Count) 条 id 都能在投影里找到"
+        }
+        else {
+            Fail '投影与真源一致' ("投影里丢了这些账行：" + (($lost | Select-Object -First 8) -join ', ') + '（可能是手改了 PROJECT_PROGRESS.md）')
+        }
+    }
+    catch {
+        Fail '投影与真源一致' "state.json 读不出来：$($_.Exception.Message)"
+    }
+}
+
+# ─────────────────────────────────────────────────────────────────────
+# 汇总
+# ─────────────────────────────────────────────────────────────────────
+Write-Host ''
+Write-Host '=============================================================='
+Write-Host " 通过 $pass / 失败 $fail / 跳过 $skipped"
+if ($fail -eq 0) {
+    Write-Host ' 总检: 全部通过' -ForegroundColor Green
+    Write-Host '=============================================================='
+    exit 0
+}
+else {
+    Write-Host " 总检: 有 $fail 项未通过" -ForegroundColor Red
+    Write-Host '=============================================================='
+    exit 1
+}
