@@ -131,6 +131,7 @@ goal / confirmed_facts / excluded_paths / todos   四段正文
 |---|---|
 | 工具 `limbs_close` | 收尾一个动作（写任务 + 账行 + 投影） |
 | 工具 `limbs_state` | 读账本 / 待拍板 / 事实 / 任务 |
+| 工具 `limbs_decide` | 记决策：`ask` 新开待拍板 / `lock` 转已拍板 / `reopen` 退回（编号不变）/ `list` 只读 |
 | 工具 `limbs_render` | 重建投影；空项目带 `migrate:true` 从旧 Markdown 迁移 |
 | 技能 `proj-discussion` | 讨论时怎么列 Q 清单、怎么锁定结论 |
 | 技能 `proj-handoff` | 该自己做还是派出去 |

@@ -26,6 +26,7 @@ DSH 插件：模型选择器 · 模型管理 · 复盘 · 收尾框架。状态�
 |---|---|
 | 读账本 / 待拍板 / 事实 / 任务 | 工具 `limbs_state` |
 | 收尾（写任务 + 账行 + 重建投影） | 工具 `limbs_close` |
+| 记决策（待拍板 / 已拍板 / 重开） | 工具 `limbs_decide` |
 | 重建投影 / 迁移旧项目 | 工具 `limbs_render` |
 
 > ⚠️ **不要手改投影出来的 Markdown**（`PROJECT_PROGRESS.md` / `PROJECT_STATUS.md` / `Docs/devlog/t-*.md`）。

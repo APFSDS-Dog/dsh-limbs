@@ -28,7 +28,7 @@
 ├──────────────────────────────────────────────────────────┤
 │  接口层   handoff-config.js / handoff-closeout.js          │
 │          handoff-create.js / review-store.js              │
-│          limbs-tools.js（三个工具的执行体）                 │
+│          limbs-tools.js（四个工具的执行体）                 │
 │          ← HTTP 适配、令牌与同源校验、参数收敛               │
 ├──────────────────────────────────────────────────────────┤
 │  领域层   handoff.js（交接：令牌 / 热层 / 账表 / 收尾四道闸）  │

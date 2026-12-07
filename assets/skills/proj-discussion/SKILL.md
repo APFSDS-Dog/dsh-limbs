@@ -114,9 +114,8 @@ agent_created: true
 
 ## 3.3 定版即落盘（不攒）
 
-- 拍一条 → **当场**写进定版区，标 `✅ Q3 定版：<一句话结论>`
-- **不攒到最后**，不靠记忆
-- 定版区**只读**
+- 拍一条 → **当场** `limbs_decide({action:'lock', q, conclusion})`，标 `✅ Q3 定版：<一句话结论>`
+- **不攒到最后**，不靠记忆。定版区（`state.json` 的 `locked`）**只读**
 
 ## 3.4 下潜隔离
 
@@ -135,8 +134,8 @@ agent_created: true
 
 定版条目**默认不可改**。要改，只有他一句「**重开 Qx**」：
 
-- 语义 = 把 Qx 从定版区**退回当前线**，重新走「讨论 → 拍板 → 锁」
-- **不是**一句话直接改字
+- 调 `limbs_decide({action:'reopen', q})` —— 把 Qx 从 `locked` 退回 `pending`，**编号不变**
+- 语义 = 重新走「讨论 → 拍板 → 锁」，**不是**一句话直接改字
 - 重开时先说清：为什么要改、改了会影响什么
 
 ## 3.7 编号
@@ -152,12 +151,13 @@ agent_created: true
 ## 4.1 分流表（**权威**）
 
 > **2026-12-07 起**：待拍板与已拍板不再手写进 Markdown —— 插件持有状态模型，
-> 决策是 `state.json` 里的数据结构，Markdown 是投影。所以「落」= **调工具**。
+> 决策是 `state.json` 里的数据结构，Markdown 是投影。所以「落」= **调 `limbs_decide`**。
 
 | 结论类型 | 去处 |
 | --- | --- |
-| 待拍板项（还没定） | 真源 `.dsh/limbs/state.json` 的 `pending`（渲染进 `PROJECT_PROGRESS.md` §待拍板）。当前工具面还没开放写入，**先记在本轮回复与草稿里，并明确告诉项目主「这条还没上账」** |
-| 已拍板的决策 | 同上 `locked`（**当场上账，没上账的决定等于没决定**） |
+| 待拍板项（还没定） | `limbs_decide({action:'ask', topic, why, options, suggestion, blocking})` —— 不给 `q` 自动编号 |
+| 已拍板的决策 | `limbs_decide({action:'lock', q, conclusion})` —— **当场上账，没上账的决定等于没决定** |
+| 重开某条 | `limbs_decide({action:'reopen', q})` —— 编号**不变**，退回待拍板 |
 | 设计结论 | `Docs/design/` 对应章（手写文档，插件不碰） |
 | 工程约定 | `ARCHITECTURE.md` |
 | 讨论过程留痕（跨会话才建） | `Docs/discussions/YYYY-MM-DD_<主题>.md` |
@@ -165,8 +165,7 @@ agent_created: true
 ⚠️ **不拖到下次** —— 对话结束前做完。**没上账的决定等于没决定**，下个对话必然遗失。
 
 > ⚠️ **别手改 `PROJECT_PROGRESS.md` 的待拍板表** —— 那是投影，手改会被下次渲染覆盖。
-> 现在的正确做法：把结论写进对话 + 草稿，并在收尾时用 `limbs_close` 记一条任务，
-> 把待拍板的变更写进 `confirmed_facts` 段，等状态写入能力开放后再补进 `pending`。
+> 改决策只有一条路：`limbs_decide`。闸与收尾同一道（`.dsh/handoff.yaml` 的 `write: true`）。
 
 ## 4.2 为什么定版不落到表格 / 待办面板
 
@@ -180,22 +179,25 @@ agent_created: true
 
 ## 4.3 草稿三区骨架
 
-新建 `_tmp/<主题>_草稿.md` 时直接套：
+> **定版区不必手写** —— 拍板当场 `limbs_decide({action:'lock'})` 就进 `state.json` 了，
+> 要看定版区就 `limbs_decide({action:'list'})` 或 `limbs_state({section:'locked'})`。
+> 草稿只留**当前线**和**展开区**（还没定的、还在聊的）。
+
+新建 `_tmp/<主题>_草稿.md` 时套这个：
 
 ```markdown
 # <主题> 讨论草稿（YYYY-MM-DD）
-
-## 定版区（只读 · 改动须「重开 Qx」）
-| 编号 | 结论 | 定版时间 |
-| --- | --- | --- |
-| Q1 | …… | 10-26 |
 
 ## 当前线
 > 当前：Q3
 
 ## 展开区（临时 · 结束即归位）
 > ↘ 下潜自 Q2：……
+
+## 待上账（定完的立刻 limbs_decide({action:'lock'})，然后从这里划掉）
+- [ ] Q3 ……
 ```
+
 
 ---
 
