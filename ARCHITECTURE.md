@@ -34,6 +34,8 @@
 │          http-origin.js（同源与令牌判据，全插件唯一一份）    │
 ├──────────────────────────────────────────────────────────┤
 │  数据层   model-management/levels.js（纯数据 + 纯函数）      │
+│          state.js（状态模型真源）· render.js（state→投影）    │
+│          migrate.js（旧 Markdown→state，一次性）              │
 │          assets/skills/（随包技能）· locale/（文案）          │
 └──────────────────────────────────────────────────────────┘
         ↑ 只允许向上依赖，禁止反向（领域层不许 import 接口层）
@@ -106,7 +108,7 @@ lib/client.js  apply()
 
 | 目录 | 结构约束 | 平铺还是分模块 |
 |---|---|---|
-| `lib/` | **平铺**：`host.js` · `host-status.js` · `handoff.js` · `handoff-config.js` · `handoff-closeout.js` · `handoff-actions.js` · `handoff-create.js` · `review-store.js` · `skills.js` · `http-origin.js` · `client.js` 全部直接躺在 `lib/` 根，之间只用相对路径 `./x.js` 互相 import。**唯一的子目录**是 `lib/model-management/`，里面只放 `levels.js`（纯数据 + 纯函数） | 平铺 + 一个专用子目录 |
+| `lib/` | **平铺**：`host.js` · `host-status.js` · `handoff.js` · `handoff-config.js` · `handoff-closeout.js` · `handoff-actions.js` · `handoff-create.js` · `review-store.js` · `skills.js` · `http-origin.js` · **`state.js`** · **`render.js`** · **`migrate.js`** · `client.js` 全部直接躺在 `lib/` 根，之间只用相对路径 `./x.js` 互相 import。**唯一的子目录**是 `lib/model-management/`，里面只放 `levels.js`（纯数据 + 纯函数） | 平铺 + 一个专用子目录 |
 | `lib/model-management/` | **只放纯数据 / 纯函数**，不许 import 任何运行时包、不许碰 IO —— 离线测试直接 import 它逐项核对 | 一个文件，不许再套子目录 |
 | `lib/client.js` | Client 半边**只能有一个文件**：`dsh.client` 没有 entry 字段，浏览器侧 `require` 只认已注册的包名。**不许另开 `<x>.client.js` 再 import**，新界面在同一个文件里新开一节 + 新 `<style id>` | 单文件，按节（section）分隔 |
 | `.dev/` | 离线测试 `.mjs`（`ELECTRON_RUN_AS_NODE=1` 跑）+ 只读排查脚本，**入库**（只忽略 `node_modules/`）。README 与各脚本自己的输出是测试清单的真源 | 平铺，一个测试一个文件 |
@@ -114,7 +116,7 @@ lib/client.js  apply()
 | `assets/` | **随包发布的数据**，目前只有 `assets/skills/`（每个技能一个 `<proj-xxx>/SKILL.md`）。`package.json` 的 `files` 必须含 `"assets"` | 一个技能一个目录 |
 | `Docs/` | 文档（含随包发布的插件文档）；文档归属与登记规则**见 `DOCS_LAYOUT.md`**，本节不管 | 按 `DOCS_LAYOUT.md` |
 | `locale/` | 插件条目多语言（`zh.json` / `en.json`），经 `package.json` 的 `exports` 里的 `./locale/*.json` 对外 | 平铺，一门语言一个文件 |
-| `.dsh/` | 项目级配置（`handoff.yaml` = 模块七真写闸）。**只忽略 `handoff.yaml` 这一份**，不是整目录 —— `write: true` 一旦入库就等于「默认允许真写」，别人 clone 下来直接能改台账 | 单文件忽略 |
+| `.dsh/` | 项目级配置（`handoff.yaml` = 模块七真写闸）。**只忽略 `handoff.yaml` 这一份**，不是整目录 —— `write: true` 一旦入库就等于「默认允许真写」，别人 clone 下来直接能改台账。另有两处：`.dsh/limbs-rules.md`（插件规则，**必须入库**）与 `.dsh/limbs/state.json`（**状态模型真源，不入库** —— 投影出的 Markdown 已是备份） | 单文件忽略 + 一个子目录忽略 |
 | `shots/` · `_tmp/` | 真机证据图 · 草稿与临时产物 | ✅ 忽略 |
 
 > 🔑 **`lib/` 保持平铺** —— 这是本工程的硬约束，否则半年后必然长出子目录套子目录。
