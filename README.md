@@ -45,7 +45,7 @@ DSH（DeepSeek Harness）的模型选择座位 `conversation.input.model` 默认
 - **恢复默认**：二次确认后只恢复推理挡位，当前模型不变。
 - **设置项**：`effort`（默认推理强度，下拉）与 `costWarn`（费用超限提示，开关）。
 
-完整设计与协议见 [Docs/MODULE2.md](Docs/MODULE2.md)（仓库内文档，不随包发布）。Host 保存接口 `GET/PUT /limbs/model-settings` 的令牌由 Host 启动时注入页面；`lib/host.js` 改动需要重启 DSH 才生效。
+完整设计与协议见 [Docs/design/MODULE2.md](Docs/design/MODULE2.md)（仓库内文档，不随包发布）。Host 保存接口 `GET/PUT /limbs/model-settings` 的令牌由 Host 启动时注入页面；`lib/host.js` 改动需要重启 DSH 才生效。
 
 ## 模块三 · 事后复盘分析器
 
@@ -245,8 +245,11 @@ backdrop-filter: var(--dsw-menu-backdrop-filter);
 - 模块三不发送任何模型请求，报告在本地算完直接返回。
 - 所有模型数据来自官方 `ctx.modelDirectories`（底层 `session.modelCatalog` / `session.selectModel`），插件自己不维护第二份目录。
 - 没有外部网络请求；`LIMBS_META` 是编译在文件里的静态表，不是远程拉取。
-- 模块七（[lib/handoff.js](lib/handoff.js) 的窗口交接）：`assemble` 读 `PROJECT_PROGRESS.md` / `PROJECT_STATUS.md` / 最新 devlog 后按 cwd 注入，`lookup` 按 id 取冷存档，`commit` 校验一次性令牌后写 devlog + 账行并跑工程自检。
-  令牌由两个入口发：模型侧的 `handoff_request_token`（只按**本轮人类用户消息里有没有授权语**判定，模型改不了 user message 所以无法自问自答）与人工侧的 `/limbs-handoff-token`。令牌落 `<DSH_HOME>/dsh-limbs/handoff-tokens.json`，一次性、30 分钟有效、按会话记账，不进 git。
+- **收尾框架**：真源是 `<项目根>/.dsh/limbs/state.json`（插件自己读写，**不进 git**）；`PROJECT_PROGRESS.md` / `PROJECT_STATUS.md` / `Docs/devlog/*.md` 是它的**投影**，跟着状态自动重建。
+  模型侧四个工具：`limbs_state`（读）、`limbs_close`（收尾）、`limbs_decide`（决策）、`limbs_render`（重建投影）。
+  热注入从状态里取四段（任务账 / 待拍板 / 事实快照 / 上次遗留），**不解析 Markdown**，所以改标题不会让它失效。
+  面板侧收尾仍走老的四道闸（令牌 / 权限档 / 配置 / 自检）；两条路写同一批文件，由 `lib/recover.js` 在投影前回收磁盘上多出来的账行，**互不覆盖**。
+  写盘只认一个开关：项目里 `.dsh/handoff.yaml` 写 `write: true`（模型侧）或项目主说过「任务收尾」拿到令牌（面板侧）。
 
 ## 已知限制
 
@@ -264,12 +267,18 @@ backdrop-filter: var(--dsw-menu-backdrop-filter);
 ```
 package.json        # bundle 清单：dsh.bundle.patch + dsh.client
 cordis.patch.yml    # 加载器补丁：插入 dsh-limbs 条目
-lib/host.js         # Host 半侧：模块三复盘分析器 + 模块二保存接口 + 模块七/八挂载点
-lib/review-store.js # 模块三：复盘报告落盘 / 读回 / 清理（B2）
-lib/handoff.js      # 模块七：窗口交接（assemble / lookup / 令牌 / commit，纯 Host 半边）
-lib/handoff-config.js # 模块八：项目管理配置接口（/limbs/handoff-config + /limbs/handoff-project）
-lib/client.js       # Client 半侧：座位注册 + 双栏抽屉 + 模型管理页 + 模块八项目管理页 + 全部 CSS
-lib/model-management/levels.js  # 模块二档位单一真源 + 旧配置映射
+lib/host.js         # Host 半侧：复盘分析器 + 模型档位保存 + 各模块挂载点
+lib/state.js        # 状态模型真源：原子读写 + 校验 + 纯函数变更
+lib/render.js       # state → Markdown 投影（布局驱动，人写小节原样保留）
+lib/migrate.js      # 旧 Markdown → state，一次性迁移
+lib/recover.js      # 回收：磁盘上多出来的账行 / devlog 收进真源
+lib/inject.js       # 热注入：从 state 取四段 + 插件规则段
+lib/limbs-tools.js  # 四个工具的执行体（state / close / decide / render）
+lib/review-store.js # 复盘报告落盘 / 读回 / 清理
+lib/handoff.js      # 收尾老路：令牌 / 权限档 / 四道闸（面板那条路还在用）
+lib/handoff-config.js # 项目管理配置接口（/limbs/handoff-config + /limbs/handoff-project）
+lib/client.js       # Client 半侧：座位注册 + 双栏抽屉 + 模型管理页 + 项目管理页 + 全部 CSS
+lib/model-management/levels.js  # 模型档位单一真源 + 旧配置映射
 locale/en.json      # 插件列表标题/描述（英文）
 locale/zh.json      # 插件列表标题/描述（中文）
 icon.svg            # 插件图标
@@ -310,7 +319,13 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\closeout-failure-test.mjs      # 收尾**失败路径**：自检起不来 / 账表缺失 / 空账表 —— 都要回滚且不抛
 & '<DSH 可执行文件>' .dev\http-origin-test.mjs           # /limbs/* 的闸门：同源判据五处一致 + 令牌判据 + 两道闸互不替代
 & '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
-& '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：7 个 proj-* 技能的 frontmatter / rank / 打包白名单
+& '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：proj-* 技能的 frontmatter / rank / 打包白名单
+& '<DSH 可执行文件>' .dev\state-model-test.mjs          # 状态模型：原子写 / 坏输入回退 / 布局保真 / 历史档案原样输出
+& '<DSH 可执行文件>' .dev\limbs-tools-test.mjs          # 四个工具：读 / 收尾 / 重建投影 + 注入不脆（改标题不影响）
+& '<DSH 可执行文件>' .dev\limbs-decide-test.mjs         # limbs_decide：ask / lock / reopen / list + 编号不撞
+& '<DSH 可执行文件>' .dev\two-write-paths-test.mjs      # 两条写盘路：面板写的账不能被投影冲掉
+& '<DSH 可执行文件>' .dev\panel-adapt-test.mjs          # 面板收尾端到端：真走四道闸 → 投影后账行还在
+& '<DSH 可执行文件>' .dev\panel-only-test.mjs           # 纯面板用户：从不调 limbs_*，注入里也要看得到账本
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 
