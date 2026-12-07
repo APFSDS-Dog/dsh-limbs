@@ -29,6 +29,7 @@
     "lib/state.js",
     "lib/render.js",
     "lib/migrate.js",
+    "lib/recover.js",
     "lib/inject.js",
     "lib/limbs-tools.js",
     "lib/client.js",

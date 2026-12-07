@@ -13,9 +13,12 @@
 #                         换台机器断链。
 #   ② 源文件已登记     —— `lib/*.js` 每个都要在 ARCHITECTURE.md 里出现。
 #                         新增文件忘了登记，半年后没人认得出它是干什么的。
-#   ③ 迁移/投影一致性   —— 若 `.dsh/limbs/state.json` 存在，投影出来的
+#   ③ 投影/真源一致     —— 若 `.dsh/limbs/state.json` 存在，投影出来的
 #                         `PROJECT_PROGRESS.md` 里必须含有账本里每一个 id。
 #                         防的是「手改投影把账行删了」这种事。
+#   ④ 发布包完整       —— `lib/` 下每个文件都要在 `package.json` 的 `files` 白名单里。
+#                         漏了它，本机跑得好好的、**别人装上直接报模块找不到**。
+#                         2026-12-07 真漏过（新加的 recover.js），所以补这一条。
 #
 # **删掉了哪 15 条**：占位符检查、引用存在性、INDEX 登记、DOCS_LAYOUT 覆盖、
 # 膨胀文档、职责边界启发式、最后核对日期、账表格式……它们守的是「旧文档体系
@@ -180,6 +183,47 @@ else {
     }
     catch {
         Fail '投影与真源一致' "state.json 读不出来：$($_.Exception.Message)"
+    }
+}
+
+# ─────────────────────────────────────────────────────────────────────
+# ④ 发布包完整（lib 下每个文件都要在 package.json 的 files 白名单里）
+# ─────────────────────────────────────────────────────────────────────
+Write-Host ''
+Write-Host '[4] 发布包完整'
+
+$pkgPath = Join-Path $root 'package.json'
+if (-not (Test-Path -LiteralPath $pkgPath)) {
+    Skip '发布包完整' '项目里没有 package.json'
+}
+else {
+    try {
+        $pkg = Get-Content -LiteralPath $pkgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $white = @($pkg.files)
+        $libRoot = Join-Path $root 'lib'
+        $notListed = @()
+        if (Test-Path -LiteralPath $libRoot) {
+            $libFiles = Get-ChildItem -LiteralPath $libRoot -Recurse -File -Filter '*.js'
+            foreach ($f in $libFiles) {
+                $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
+                $listed = $false
+                foreach ($entry in $white) {
+                    if ($entry -eq $rel) { $listed = $true; break }
+                    # 目录型白名单（如 lib/model-management）覆盖其下所有文件
+                    if ($rel.StartsWith($entry + '/')) { $listed = $true; break }
+                }
+                if (-not $listed) { $notListed += $rel }
+            }
+        }
+        if ($notListed.Count -eq 0) {
+            Pass '发布包完整' "lib 下文件都在 files 白名单"
+        }
+        else {
+            Fail '发布包完整' ("未在 package.json 的 files 里：" + ($notListed -join ', ') + '（别人装上会报模块找不到）')
+        }
+    }
+    catch {
+        Fail '发布包完整' "package.json 读不出来：$($_.Exception.Message)"
     }
 }
 
