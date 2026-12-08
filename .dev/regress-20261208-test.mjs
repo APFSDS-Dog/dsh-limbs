@@ -144,6 +144,27 @@ try {
     check('★ 纯面板项目也能读到账行', text.includes('面板写的'), text.slice(0, 120))
     check('说明这是回收视图', text.includes('从磁盘 Markdown 回收'))
   }
+  // ── ⑦ 前言里的旧日期被替换（不是「有日期就跳过」）
+  console.log('=== ⑦ 前言日期替换 ===')
+  {
+    const root = await makeProject(true)
+    roots.push(root)
+    await runClose({ title: '建布局', conclusion: '一次' }, root, day('2026-12-08'))
+
+    // 手工把前言改成旧日期（模拟迁移来的旧前言）
+    const statePath = join(root, '.dsh', 'limbs', 'state.json')
+    const state = JSON.parse(await readFile(statePath, 'utf8'))
+    state.layout = state.layout ?? { progress: null, progressPreamble: '', status: null, statusPreamble: '' }
+    state.layout.progressPreamble = '# 项目进度 · 旧\n\n> 最后更新：2026-12-01\n\n> 说明：旧前言。'
+    await writeFile(statePath, JSON.stringify(state, null, 2) + '\n', 'utf8')
+
+    const rendered = await runRender({}, root, day('2026-12-08'))
+    check('重建成功', rendered.ok === true, rendered.text)
+    const after = await readFile(join(root, 'PROJECT_PROGRESS.md'), 'utf8')
+    check('★ 前言旧日期被替换成新日期', after.includes('最后更新：2026-12-08'))
+    check('★ 旧日期不再出现', !after.includes('2026-12-01'))
+    check('前言其余内容保留', after.includes('旧前言'))
+  }
 } finally {
   for (const root of roots) {
     await rm(root, { recursive: true, force: true }).catch(() => {})
