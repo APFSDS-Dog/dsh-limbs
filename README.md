@@ -246,7 +246,7 @@ backdrop-filter: var(--dsw-menu-backdrop-filter);
 - 所有模型数据来自官方 `ctx.modelDirectories`（底层 `session.modelCatalog` / `session.selectModel`），插件自己不维护第二份目录。
 - 没有外部网络请求；`LIMBS_META` 是编译在文件里的静态表，不是远程拉取。
 - **收尾框架**：真源是 `<项目根>/.dsh/limbs/state.json`（插件自己读写，**不进 git**）；`PROJECT_PROGRESS.md` / `PROJECT_STATUS.md` / `Docs/devlog/*.md` 是它的**投影**，跟着状态自动重建。
-  模型侧五个工具：`limbs_state`（读）、`limbs_close`（收尾）、`limbs_facts`（实测快照）、`limbs_decide`（决策）、`limbs_render`（重建投影）。
+  模型侧六个工具：`limbs_state`（读）、`limbs_close`（收尾）、`limbs_facts`（实测快照）、`limbs_edit`（人写小节/前言正文）、`limbs_decide`（决策）、`limbs_render`（重建投影）。
   热注入从状态里取四段（任务账 / 待拍板 / 事实快照 / 上次遗留），**不解析 Markdown**，所以改标题不会让它失效。
   面板侧收尾仍走老的四道闸（令牌 / 权限档 / 配置 / 自检）；两条路写同一批文件，由 `lib/recover.js` 在投影前回收磁盘上多出来的账行，**互不覆盖**。
   写盘只认一个开关：项目里 `.dsh/handoff.yaml` 写 `write: true`（模型侧）或项目主说过「任务收尾」拿到令牌（面板侧）。
@@ -273,7 +273,7 @@ lib/render.js       # state → Markdown 投影（布局驱动，人写小节原
 lib/migrate.js      # 旧 Markdown → state，一次性迁移
 lib/recover.js      # 回收：磁盘上多出来的账行 / devlog 收进真源
 lib/inject.js       # 热注入：从 state 取四段 + 插件规则段
-lib/limbs-tools.js  # 五个工具的执行体（state / close / facts / decide / render）
+lib/limbs-tools.js  # 六个工具的执行体（state / close / facts / edit / decide / render）
 lib/review-store.js # 复盘报告落盘 / 读回 / 清理
 lib/handoff.js      # 收尾老路：令牌 / 权限档 / 四道闸（面板那条路还在用）
 lib/handoff-config.js # 项目管理配置接口（/limbs/handoff-config + /limbs/handoff-project）
@@ -315,13 +315,15 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\projects-open-test.mjs        # 模块八：「登记新工作区」（选目录 → 确认 → 登记 → 刷新；零写盘 / 取消不算失败 / 工作区增减自动同步）
 & '<DSH 可执行文件>' .dev\handoff-create-test.mjs        # 模块八：「新建项目」+ 初始化（补缺不覆盖 / 逐层回滚 / 令牌同源双闸 / 勾选子集 / seed 补第一行账 / files 白名单覆盖 lib）
 & '<DSH 可执行文件>' .dev\projects-init-test.mjs         # 模块八：Q12 三个初始化入口（账表空态 seed / 非受管一键初始化 / 手动勾选清单）
+& '<DSH 可执行文件>' .dev\projects-sections-test.mjs     # 模块八：一级页分区（受管 / 非受管 / 默认工作区）+ 起名框 / 管理 / 取消管理 / 真删除
 & '<DSH 可执行文件>' .dev\closeout-test.mjs             # 模块八收尾：四道闸 / 账本日期 / sessionId 不是授权
 & '<DSH 可执行文件>' .dev\closeout-failure-test.mjs      # 收尾**失败路径**：自检起不来 / 账表缺失 / 空账表 —— 都要回滚且不抛
 & '<DSH 可执行文件>' .dev\http-origin-test.mjs           # /limbs/* 的闸门：同源判据五处一致 + 令牌判据 + 两道闸互不替代
 & '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
 & '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：proj-* 技能的 frontmatter / rank / 打包白名单
 & '<DSH 可执行文件>' .dev\state-model-test.mjs          # 状态模型：原子写 / 坏输入回退 / 布局保真 / 历史档案原样输出
-& '<DSH 可执行文件>' .dev\limbs-tools-test.mjs          # 四个工具：读 / 收尾 / 重建投影 + 注入不脆（改标题不影响）
+& '<DSH 可执行文件>' .dev\limbs-tools-test.mjs          # 六个工具（state/close/facts/edit/decide/render）+ 权限档闸 + 注入不脆（改标题不影响）
+& '<DSH 可执行文件>' .dev\limbs-edit-test.mjs           # limbs_edit：人写小节/前言写入口（闸 / 替换 / 清空 / 生成类拒绝）
 & '<DSH 可执行文件>' .dev\limbs-decide-test.mjs         # limbs_decide：ask / lock / reopen / list + 编号不撞
 & '<DSH 可执行文件>' .dev\limbs-facts-test.mjs          # limbs_facts：闸 / 整节替换 / 参数校验 / 纯面板项目
 & '<DSH 可执行文件>' .dev\two-write-paths-test.mjs      # 两条写盘路：面板写的账不能被投影冲掉

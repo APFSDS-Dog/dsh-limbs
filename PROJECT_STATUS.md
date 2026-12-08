@@ -1,30 +1,32 @@
 # 项目状态总账 · dsh-limbs
 
-# 项目状态总账 ·《dsh-limbs》
-
 > **本文件只装「半年后仍成立」的事** —— 它是**地图与索引**，不是流水账。
 > 会随进度变化的（卡点 / 下一步 / 待拍板）→ `PROJECT_PROGRESS.md`
 > 这个任务做了什么 → `Docs/devlog/`
 > 怎么跑起来 → `README.md`
 >
 > 最后核对：2026-12-08（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
-> `check_docs.py` 会守这一行：日期早于本文件最后一次 git 提交时给 ⚠️，写坏成非 `YYYY-MM-DD` 则报红。
 
 ---
+
+> ⚠️ 本文件由 dsh-limbs 维护的部分请勿手改（手改会被下一次投影覆盖）；
+> 没有标记的小节是人写的，插件不碰。
+
+---
+
 ## 〇、权威性地图（想知道什么 → 看哪份）
 
 | 想知道 | 去哪 |
 |---|---|
 | 硬契约：红线 / 协作规则 / 技能路由 | `AGENTS.md`（仓库根，唯一真源） |
-| **什么内容该写进哪份文件** | `DOCS_LAYOUT.md` |
-| **工程分层 / 代码规则 / 命名约定** | `ARCHITECTURE.md` |
+| **工程分层 / 代码规则 / 文件该放哪 / 命名约定** | `ARCHITECTURE.md` |
 | 当前状态（事实）/ 目录职责 | **本文件** |
 | 迄今做过啥 / 卡点 / 下一步 / 待拍板 | `PROJECT_PROGRESS.md` |
 | 每个任务干了什么、为什么这么定 | `Docs/devlog/` 最新一份 |
 | 设计要什么、为什么 | `Docs/design/` |
 | 怎么搭、怎么配、机器环境 | `Docs/tech/` |
 | 怎么操作 / 怎么跑起来 | `README.md` |
-| 重复用的流程 | 技能（清单见 `DOCS_LAYOUT.md` §一 ⑨） |
+| 重复用的流程 | 技能（`assets/skills/` 的 `proj-*`） |
 
 ---
 
@@ -34,7 +36,7 @@
 |---|---|
 | 项目名 | 《dsh-limbs》 |
 | 领域 / 定位 | DSH 插件：模型选择器 · 模型管理 · 复盘 · 窗口交接（模块号见 `Docs/design/PRD.md`） |
-| 工程根 | `D:\Projects\example-repo`（**换机器按主机名查 `Docs/tech/机器环境档案.md`**） |
+| 工程根 | `D:\Projects\dsh-limbs`（**换机器按主机名查 `Docs/tech/机器环境档案.md`**） |
 | 技术栈 | 原生 ESM JavaScript（**无构建步骤**）+ DSH 插件宿主 API（cordis） |
 | 当前阶段 | v0.2（v0.1.0 已发布上架） |
 | 数据源 | **无数据表** —— 插件只读写 JSON 配置与 `<DSH_HOME>` 下的状态文件（`dsh-limbs/`：模型档位、令牌、**复盘报告**） |
@@ -58,7 +60,7 @@
 | PowerShell 工具 | 15 个（真机操作 / 造临时靶子 / 诊断） | `Get-ChildItem tools -Filter *.ps1` |
 | Python 工具 | 1 个（`tools/compare.py`，并排对比图） | `Get-ChildItem tools -Filter *.py` |
 | 随包技能 | `assets/skills/` 4 个 `proj-*`（closeout / discussion / handoff / intake；模块九注册进 `ctx.skills`） | `Get-ChildItem assets\skills -Directory` |
-| 模型侧工具 | 5 个：`limbs_state` / `limbs_close` / `limbs_facts` / `limbs_decide` / `limbs_render`（闸同一道 `write: true`） | `lib/limbs-tools.js` 的 `applyLimbsTools().names` |
+| 模型侧工具 | 6 个：`limbs_state` / `limbs_close` / `limbs_facts` / `limbs_edit` / `limbs_decide` / `limbs_render`（闸同一道 `write: true` + 权限档） | `lib/limbs-tools.js` 的 `applyLimbsTools().names` |
 | 文档数 | **不写死** —— 以 `check-docs.ps1` 的输出为准 | `pwsh -File ./check-docs.ps1` |
 | 文档自检 | **全绿，无跳过项**；ARCHITECTURE 覆盖 lib 源文件是真检查（新文件不登记会报红）；纯 PowerShell，不依赖 Python | 同上 —— 项数以脚本输出为准，不写死 |
 | 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；`peerDependencies` 只有 `@deepseek-ai/schemastery`（`>=3.18.2`，optional）一项；`react` / `cordis` 由宿主注入 | `package.json` 的 `peerDependencies` / `peerDependenciesMeta` |
@@ -70,13 +72,13 @@
 ## 三、目录职责
 
 > 只写**稳定**的目录职责；增删目录时同步改这里。
-> 文档层的职责边界在 `DOCS_LAYOUT.md`，本节只讲**工程目录**。
+> 文档层的职责边界在 `ARCHITECTURE.md` §三，本节只讲**工程目录**。
 
 | 目录 | 装什么 | 不进 git？ |
 |---|---|---|
-| `Docs/` | 全部文档（**含随包发布的插件文档**，见 `DOCS_LAYOUT.md`） | — |
+| `Docs/` | 全部文档（含随包发布的插件文档） | — |
 | `lib/` | 全部源码：Host 半边 `host.js` · Client 半边 `client.js` · `model-management/` · 复盘报告落盘 `review-store.js` · 模块九技能注册 `skills.js` · 模块七交接 `handoff.js` · 模块八配置/收尾/新建 `handoff-config.js` / `handoff-closeout.js` / `handoff-actions.js` / `handoff-create.js` · HTTP 同源与令牌判据 `http-origin.js`（**全插件唯一一份**，五处路由都 import 它） · 三桥挂载诊断 `host-status.js` | — |
-| `assets/` | **随包发布的数据**：目前只有 `assets/skills/`（7 个 `proj-*` 技能的唯一源）。⚠️ 它**不是本项目文档**，`check_docs.py` 的 `skip_dirs` 已排除；技能本身由 `skill_dirs` 单独检查 | — |
+| `assets/` | **随包发布的数据**：目前只有 `assets/skills/`（4 个 `proj-*` 技能的唯一源）。⚠️ 它**不是本项目文档**，由 `.dev/skills-test.mjs` 单独校验 | — |
 | `tools/` | 真机操作与回归脚本（PowerShell + mjs） | — |
 | `locale/` | 插件多语言 | — |
 | `.dev/` | 离线测试与只读排查脚本 | ⚠️ 仅忽略 `node_modules/`（脚本入库） |

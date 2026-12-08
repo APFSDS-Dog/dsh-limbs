@@ -20,7 +20,7 @@
 import { mkdtemp, rm, writeFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { runState, runClose, runRender, writeProjection } from '../lib/limbs-tools.js'
+import { runState, runClose, runRender, writeProjection, applyLimbsTools } from '../lib/limbs-tools.js'
 import { createStateAssembler, composeHotLayer } from '../lib/inject.js'
 import { readState, writeState } from '../lib/state.js'
 
@@ -309,6 +309,26 @@ try {
       const badId = await runState({ id: 't-19990101-99' }, root)
       check('不存在的 id 说清楚', badId.includes('没有这个任务'))
     } finally { await rm(root, { recursive: true, force: true }) }
+  }
+
+  // ── 十三、权限档闸（execute 层）：read-only 会话里写盘工具拒写
+  console.log('=== 十三、权限档闸 ===')
+  {
+    const collect = (get) => {
+      const defs = {}
+      applyLimbsTools({ get, tools: { register: (def) => { defs[def.name] = def; return () => {} } } })
+      return defs
+    }
+    const exec = { agent: { session: { header: { cwd: process.cwd() } } } }
+
+    const ro = collect((name) => (name === 'sandboxPolicy' ? { resolve: () => ({ mode: 'read-only', workspaceRoot: '/' }) } : undefined))
+    check('read-only 下 limbs_close 拒写', String(await ro['limbs_close'].execute({ title: 'x', conclusion: 'y' }, exec)).includes('只读'))
+    check('read-only 下 limbs_decide 拒写', String(await ro['limbs_decide'].execute({ action: 'ask', topic: 'x' }, exec)).includes('只读'))
+    check('read-only 下 limbs_facts 拒写', String(await ro['limbs_facts'].execute({ items: [{ name: 'a', value: 'b', how: 'c' }] }, exec)).includes('只读'))
+    check('read-only 下 limbs_render 拒写', String(await ro['limbs_render'].execute({}, exec)).includes('只读'))
+
+    const noPolicy = collect(() => undefined)
+    check('拿不到 sandboxPolicy 时 fail-safe 拒写', String(await noPolicy['limbs_close'].execute({ title: 'x', conclusion: 'y' }, exec)).includes('sandboxPolicy'))
   }
 } finally {
   // 兜底：清理所有 limbs-* 临时目录

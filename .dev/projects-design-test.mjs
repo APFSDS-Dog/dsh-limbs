@@ -607,7 +607,9 @@ log('== 一级页')
   const pageText = textOf(page)
   check('一级页标题「项目管理」', pageText.includes('项目管理'))
   check('一级页副标题「N 个工作区」', /\d+ \| 个工作区/.test(pageText) || pageText.includes('个工作区'), '')
-  check('卡片是整卡 button', allByClass(page, 'pcard').every((node) => node.type === 'button'))
+  check('卡片可点（div + role=button，卡上还有输入框）',
+    allByClass(page, 'pcard').every((node) => node.type === 'div'
+      && node.props?.role === 'button' && typeof node.props?.onClick === 'function'))
   check('卡片有项目名 / 路径 / 统计 / 徽标',
     allByClass(page, 'pc-name').length === 2 && allByClass(page, 'pc-path').length === 2
     && allByClass(page, 'pc-stats').length === 2 && allByClass(page, 'badge').length === 2)
@@ -617,7 +619,8 @@ log('== 一级页')
   check('页脚「按最近使用排序」', pageText.includes('按最近使用排序'))
   check('页脚「来自工作区登记」', pageText.includes('来自工作区登记'))
   check('卡片网格 class 是 pgrid（断点交给 CSS）', allByClass(page, 'pgrid').length === 1)
-  check('本机 3 个以内不出搜索框（设计稿 >6 才出）', hosts(page, 'input').length === 0)
+  check('本机 3 个以内不出搜索框（设计稿 >6 才出）',
+    hosts(page, 'input').every((node) => !String(node.props?.placeholder ?? '').includes('搜索')))
 
   // 点卡片 → 进二级页（不跳页）
   calls.length = 0

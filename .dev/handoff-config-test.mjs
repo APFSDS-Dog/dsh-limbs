@@ -33,9 +33,13 @@ import {
   HANDOFF_PROJECT_ROUTE,
   createHandoffConfigBridge,
   isMapPath,
+  mutateProjectRegistry,
+  projectRegistryFile,
+  readDefaultWorkspacePath,
   readProjectDetail,
   readProjectFile,
   readProjectFileMap,
+  readProjectRegistry,
   readProjectSummary,
   renderHandoffYaml,
   resolveProjectPath,
@@ -43,6 +47,7 @@ import {
   serveHandoffConfig,
   serveHandoffProject,
   validateConfigPatch,
+  validateProjectDisplayName,
   writeProjectHandoffConfig,
 } from '../lib/handoff-config.js'
 
@@ -727,6 +732,95 @@ try {
     check('详情响应仍带原来的 detail 四块（没被 A 段挤掉）',
       Array.isArray(detailBody.detail?.ledgerRows) && detailBody.detail.ledgerRows.length === 2,
       String(detailBody.detail?.ledgerRows?.length))
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  log('== 10b. 项目登记簿（显示名 / 取消管理）与默认工作区')
+  // ═══════════════════════════════════════════════════════════════════════
+  {
+    const home = await tempDir('dsh-limbs-m8-home-')
+    const project = await makeProject('dsh-limbs-m8-registry-')
+    // 假 Host ctx：只提供 `dshHomePath(...segments)`（= 测试的临时 DSH_HOME）。
+    const ctx = { get: (name) => (name === 'dshHomePath' ? () => home : undefined) }
+    const registry = { list: () => [{ id: 'ws-reg', path: project, title: '登记簿测试项目' }] }
+    const put = (query, body) => requestFor(HANDOFF_CONFIG_ROUTE + query, {
+      method: 'PUT', token: TOKEN, body,
+    })
+
+    // ① 显示名校验
+    check('显示名 40 字以内通过', validateProjectDisplayName('鲸鱼项目').ok === true)
+    check('空串 = 清除（不是错误）', validateProjectDisplayName('').ok === true
+      && validateProjectDisplayName('').name === '')
+    const tooLong = validateProjectDisplayName('x'.repeat(41))
+    check('41 字被拒', tooLong.ok === false && tooLong.code === 'name', JSON.stringify(tooLong))
+    check('非字符串被拒', validateProjectDisplayName(42).ok === false)
+
+    const file = projectRegistryFile(ctx)
+    check('登记簿落在 DSH_HOME/dsh-limbs 下',
+      typeof file === 'string' && file.endsWith(join('dsh-limbs', 'project-registry.json')),
+      String(file))
+
+    // ② 写名字 → 落盘 → 列表回带
+    const named = await serveHandoffConfig(
+      put('?project=name', { path: project, name: '鲸鱼项目' }),
+      { token: TOKEN, registry, ctx },
+    )
+    const namedBody = await named.json()
+    check('PUT ?project=name 200 且回显', named.status === 200 && namedBody.displayName === '鲸鱼项目',
+      String(named.status))
+    check('登记簿已落盘（JSON 可读）', (await readFile(file, 'utf8')).includes('鲸鱼项目'))
+
+    // 默认工作区：造一份 DSH workspace 存储（version 2 形状），把 regProject 指成默认。
+    await mkdir(join(home, 'storages'), { recursive: true })
+    await writeFile(join(home, 'storages', 'workspace.json'), JSON.stringify({
+      unit: { name: 'workspace', version: 2 },
+      global: { defaultWorkspaceId: 'ws-reg' },
+      tables: { workspaces: { 'ws-reg': { path: project, title: '登记簿测试项目' } } },
+    }), 'utf8')
+    const readList = async () => {
+      const response = await serveHandoffConfig(
+        requestFor(HANDOFF_CONFIG_ROUTE, { token: TOKEN }),
+        { token: TOKEN, registry, ctx },
+      )
+      return (await response.json()).projects[0] ?? {}
+    }
+    const listed = await readList()
+    check('列表回带 displayName', listed.displayName === '鲸鱼项目', JSON.stringify(listed.displayName))
+    check('默认工作区被识别（isDefault）', listed.isDefault === true, JSON.stringify(listed.isDefault))
+
+    // ③ 取消管理 / 恢复管理
+    const off = await serveHandoffConfig(
+      put('?project=manage', { path: project, managed: false }),
+      { token: TOKEN, registry, ctx },
+    )
+    const offBody = await off.json()
+    check('PUT ?project=manage false 200', off.status === 200 && offBody.managed === false, String(off.status))
+    check('取消管理后列表 ignored=true', (await readList()).ignored === true)
+    const restored = await serveHandoffConfig(
+      put('?project=manage', { path: project, managed: true }),
+      { token: TOKEN, registry, ctx },
+    )
+    check('恢复管理 200', restored.status === 200, String(restored.status))
+    check('恢复管理后 ignored=false', (await readList()).ignored === false)
+
+    // ④ 空名字 = 清除
+    const cleared = await serveHandoffConfig(
+      put('?project=name', { path: project, name: '' }),
+      { token: TOKEN, registry, ctx },
+    )
+    const clearedBody = await cleared.json()
+    check('空名字清掉（displayName=null）', cleared.status === 200 && clearedBody.displayName === null)
+    check('清掉后列表没有 displayName', (await readList()).displayName === null)
+
+    // ⑤ 未登记路径不给写
+    const stranger = join(home, 'not-a-project')
+    const refused = await serveHandoffConfig(
+      put('?project=name', { path: stranger, name: '外来的' }),
+      { token: TOKEN, registry, ctx },
+    )
+    check('未登记路径拒绝写（400）', refused.status === 400, String(refused.status))
+    check('拒绝后登记簿没多出外来名字',
+      !(await readFile(file, 'utf8')).includes('外来的'))
   }
 
   // ═══════════════════════════════════════════════════════════════════════

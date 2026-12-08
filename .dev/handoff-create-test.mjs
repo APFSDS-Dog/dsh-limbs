@@ -414,7 +414,8 @@ log('== source hygiene')
     /check-docs\.ps1[\s\S]{0,4000}?exit 1/.test(source))
   check('桩里点名了它守的东西（devlog）',
     /check-docs\.ps1[\s\S]{0,4000}?devlog/.test(source))
-  check('令牌闸有（写盘路由不能是 CSRF 缺口）', source.includes('x-limbs-token'))
+  check('令牌闸有（写盘路由不能是 CSRF 缺口）',
+    source.includes('TOKEN_HEADER') && source.includes('request.headers.get(TOKEN_HEADER)'))
   check('有同源校验', source.includes('isSameOrigin'))
   check('回滚只删空目录（rmdir 而不是 rm -rf）',
     source.includes('rmdir') && !source.includes('rmSync'))

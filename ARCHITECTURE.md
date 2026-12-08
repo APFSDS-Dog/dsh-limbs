@@ -28,7 +28,7 @@
 ├──────────────────────────────────────────────────────────┤
 │  接口层   handoff-config.js / handoff-closeout.js          │
 │          handoff-create.js / review-store.js              │
-│          limbs-tools.js（五个工具的执行体）                 │
+│          limbs-tools.js（六个工具的执行体）                 │
 │          ← HTTP 适配、令牌与同源校验、参数收敛               │
 ├──────────────────────────────────────────────────────────┤
 │  领域层   handoff.js（交接：令牌 / 热层 / 账表 / 收尾四道闸）  │
@@ -98,10 +98,10 @@ lib/client.js  apply()
 | `/limbs/*` 每条路由的名字 | 各管自己的那几个常量：`handoff-config.js` 的 `HANDOFF_CONFIG_ROUTE` / `HANDOFF_PROJECT_ROUTE` / `HANDOFF_CLOSEOUT_ROUTE` / `HANDOFF_CREATE_ROUTE` / `HANDOFF_BRIDGE_ROUTE` · `host.js` 的 `MODEL_SETTINGS_ROUTE` · `review-store.js` 的 `REVIEW_ROUTE` / `REVIEW_BRIDGE_ROUTE` | `handoff-closeout.js` / `handoff-create.js` 只 `export { … }` **重导出**，绝不写第二份字面量；`client.js` 里那几条字符串只是旧 Host 桥接缺字段时的兜底值，**不是**路由真源 |
 | 模块七 / 模块八配置的键与默认值 | `handoff.js` 的 `DEFAULT_HANDOFF_CONFIG`（值）+ `handoff-config.js` 的 `HANDOFF_CONFIG_KEYS`（键清单） | 界面文案只说「要 / 不要」，不抄默认数值；`PUT` 只收补丁，别按默认值重算 |
 | 新建项目的模板内容 | `handoff-create.js` 的 `buildProjectTemplate()`（**纯函数**） | Client 侧不再写一份模板；`templateProgressMarkdown()` 只从它取内容 |
-| 账行的列序 / 状态词 / 滑窗行数 | `handoff.js` 的 `LEDGER_COLUMNS` / `LEDGER_STATUSES` / `LEDGER_RECENT_LIMIT` 与 `renderLedgerRow()` | 模板、解析、校验三处全引用它（`handoff-create.js` 的首行也只调 `renderLedgerRow`），不在别处抄一份列名 |
+| 账行的列序 / 状态词 / 滑窗行数 | 状态词 `LEDGER_STATUSES` 与任务 id 文法 `TASK_ID_PATTERN` 在 `state.js`（数据层真源，`handoff.js` 只 re-export）；列序 `LEDGER_COLUMNS` / 滑窗行数 `LEDGER_RECENT_LIMIT` 在 `handoff.js` | 模板、解析、校验三处全引用它（`handoff-create.js` 的首行也只调 `renderLedgerRow`），不在别处抄一份列名 |
 | 跨项目技能 | `assets/skills/<proj-xxx>/SKILL.md` | 任何项目的 `.dsh/skills/` 都不许拷一份；用户级 `~/.dsh/skills` 是**覆盖**用的，不是第二真源 |
 | 插件规则的文件名与优先级链 | `handoff.js` 的 `LIMBS_RULES_PATH` + `composeLimbsRules()` | 别处不许再写死这个路径字面量；界面只显示「有 / 没有」，不抄正文 |
-| 插件状态文件 | 全部落在 `<DSH_HOME>/dsh-limbs/` 一层：`model-settings.json`（模块二档位）、`handoff-tokens.json`（模块七令牌）、`defaults.yaml`（全局默认层）、`reviews/`（模块三报告）、`host-status.json`（三桥诊断） | 文档只给路径形状，不写绝对路径；`host-status.json` 不是新真源 —— 桥位名仍由 `HOST_BRIDGES` 给 |
+| 插件状态文件 | 全部落在 `<DSH_HOME>/dsh-limbs/` 一层：`model-settings.json`（模块二档位）、`handoff-tokens.json`（模块七令牌）、`defaults.yaml`（全局默认层）、`project-registry.json`（模块八项目显示名 / 取消管理标记，面板私有）、`reviews/`（模块三报告）、`host-status.json`（三桥诊断） | 文档只给路径形状，不写绝对路径；`host-status.json` / `project-registry.json` 都不是项目真源 —— 桥位名仍由 `HOST_BRIDGES` 给，项目数据仍以项目里的 `state.json` / `.dsh/handoff.yaml` 为准 |
 | 模块二档位枚举 | `lib/model-management/levels.js` 的 `REASONING_LEVELS` / `DEFAULT_SETTINGS` / `mapLegacyReasoning` | `client.js` 的 `MM_FALLBACK_LEVELS` 只用于 **Host 缺席时降级**，离线测试逐项比对两份，防漂移 |
 | Host 三桥的桥位清单 | `host-status.js` 的 `HOST_BRIDGES`（三个固定桥位） | `host.js` 只按名 `status.record(...)`；新路由**并进**既有桥位，不新增桥位 |
 | 复盘报告的保留策略 | `review-store.js` 的 `REVIEW_KEEP_COUNT` / `REVIEW_KEEP_DAYS` | 清理只在 `pruneReviewReports` 里做，界面不写第二份天数 |
@@ -177,7 +177,7 @@ lib/client.js  apply()
           ├─ 界面 / 渲染          → lib/client.js 里新开一节（**不许另开文件**，见 §三）
           └─ 验证 / 真机脚本      → .dev/（离线测试，入库）或 tools/（真机操作，入库、不进包）
                       ↓
-           新增文件后：在本文件 §三/§五 登记一行（check_docs.py 会守）
+           新增文件后：在本文件 §三/§五 登记一行（check-docs.ps1 第 2 项会守）
 
 ⚠️ 本工程**没有** `Tests/`、`scripts/`、`_delivery/`、`_archive/`，也**没有数据表**。
    测试在 `.dev/`，工具在 `tools/`，随包数据在 `assets/`。别为了齐整去建空目录。
@@ -191,11 +191,10 @@ lib/client.js  apply()
 2. 数据只在 `lib`，同一事实不在两处留正文。
 3. 依赖方向**只允许向上**，禁止下层引用上层。
 4. 数值 / 行数 / 文件数**不在文档里写死** —— 交给脚本。
-5. 新增源文件**必须在本文件登记** —— `check_docs.py` 会报红。
-   > 判据：`source_dirs` = `lib` + `lib/model-management`，按 `source_exts` 扫**直接子文件**
-   > （不递归，子目录要显式列进 `source_dirs`）；命中判据是「文件名或其基名在本文件出现过」。
-   > ⚠️ 新增一种源文件语言时，`.xxx` 必须**同时**加进 `source_exts`，否则等于没扫 ——
-   > 2026-12-05 审计发现 `.js` 一直不在列表里，这项长期空跑、新建 lib 文件毫无反应。
+5. 新增源文件**必须在本文件登记** —— `check-docs.ps1` 第 2 项会报红。
+   > 判据：扫 `lib` + `lib/model-management` 的 `*.js`（**直接子文件**，不递归，
+   > 子目录要显式列进扫描目录）；命中判据是**文件名精确匹配**（`[regex]::Escape($name)`，
+   > 即文件名或其基名在本文件出现过就过）。
 
 ### 插件专属红线（踩过才写的）
 
@@ -206,14 +205,14 @@ lib/client.js  apply()
 10. **改 `lib/client.js` 后必须刷新窗口、改 `lib/host.js` 后必须重启 DSH** —— 两者热重载行为不同，别混。
 11. **模块七（`lib/handoff.js`）不写工程文件**：`assemble` / `lookup` 只读，`commit` 只 dry-run。要打开真写，先补齐口令令牌（D0-1）+ `ctx.sandboxPolicy` 权限档 + 写后自检（U7）三件，缺一件就会静默失败或污染台账。
 12. **模块七按 cwd 注入**：走 `ctx.on('agent/pre-step')`，**不用** `ctx.systemPrompt.section()` —— 后者没有 cwd、注册是全局的，会把 A 项目的任务账注入 B 项目。
-13. **模块八的配置通道只碰一个文件**：`lib/handoff-config.js` 的读写范围**只有** `<项目根>/.dsh/handoff.yaml`；Client 不直接写文件。PUT 必须是**补丁**（只含提交的键），从默认值起算会把没提交的 `write: true` 抹掉（真机踩过）。
+13. **模块八的配置通道只碰一个文件**：`lib/handoff-config.js` 的读写范围**只有** `<项目根>/.dsh/handoff.yaml`；Client 不直接写文件。PUT 必须是**补丁**（只含提交的键），从默认值起算会把没提交的 `write: true` 抹掉（真机踩过）。显示名 / 取消管理是唯一例外：只写插件登记簿 `<DSH_HOME>/dsh-limbs/project-registry.json`，**不碰项目里的任何文件**。
 14. **桌面端的两条特殊事实**（模块八目视时踩出来的）：① 桌面端**不经过** Host 渲染 `index.html`，`webServer.tapIndex` 无效 —— 要给页面送全局，须订阅 `webserver/index-inject` 推一行 `kind: 'global'`；② 桌面主窗口 Origin 是 `dsh-app://app`，同源校验必须放行它（列表只有这一项），否则桌面端每个 `/limbs/*` 请求都 403。
 15. **客户端一个包只有一个 bundle**：`dsh.client` 没有 entry 字段，浏览器侧 `require` 只解析已注册包名、不支持相对路径。所以模块八的 UI 只能留在 `lib/client.js` 里（新开一节 + 新 style 块），不能另开一个 `<x>.client.js` 再 import。
-16. **模块七写盘后必须「先 `git add`，再跑自检」**：`check_docs.py` 的「任务账存档已入库」查 `git ls-files`，新写的 devlog 不入索引时那道闸**必然**红 → 真写永远被撤回、还白扣一张令牌（`踩坑录.md` #17）。`stageForCheck` 只入暂存区**不提交**；自检报红时 `rollbackWrite` 之后还要 `unstageAfterRollback` 把索引退回（仓库无首次提交时 `git restore --staged` 会失败，已退回 `git rm --cached`）。**别调换这两个调用的顺序。**
+16. **模块七写盘后必须「先 `git add`，再跑自检」**：`check-docs.ps1` 的「账本存档已入库」查 `git ls-files`，新写的 devlog 不入索引时那道闸**必然**红 → 真写永远被撤回、还白扣一张令牌（`踩坑录.md` #17）。`stageForCheck` 只入暂存区**不提交**；自检报红时 `rollbackWrite` 之后还要 `unstageAfterRollback` 把索引退回（仓库无首次提交时 `git restore --staged` 会失败，已退回 `git rm --cached`）。**别调换这两个调用的顺序。**
 17. **模块三的报告落盘只写插件状态目录**：`lib/review-store.js` 的写盘范围**只有** `<DSH_HOME>/dsh-limbs/reviews/*.md`（与模块二 `model-settings.json`、模块七 `handoff-tokens.json` 同一层，本来就在工作区之外）。权限判据只看 `sandboxPolicy.resolve().mode`：`read-only` / 拿不到服务 → **不写并说明原因**，绝不静默。清理策略（最近 20 份 **且** 30 天内，任一条不满足就删）集中在 `REVIEW_KEEP_COUNT` / `REVIEW_KEEP_DAYS` 两个常量里。**生成逻辑不许为了落盘而改**：`analyzeData` / `generateMarkdown` 保持纯函数，落盘是 `reviewConversationOnce` 的副作用。
 18. **可选服务只能用 `ctx.inject([...], cb)` 去等，不能在 `apply()` 里当场 `ctx.get()`**：`ctx.get(name)` 默认 `strict = true`，要求**提供该服务的 fiber 已经 active**。插件 `apply()` 早于别人异步激活时（`webServer` 要 bind 端口、`modelDirectories` 要等 remote 就绪）拿到的就是 `undefined`，而 `apply()` 一辈子只跑一次 → **路由/座位永久缺席且静默**。2026-11-27 真机 `/limbs/*` 六条全 404、复盘面板「读不到模型目录」同一个根因。正解：Host 侧写进 `inject` 或用 `ctx.inject`；Client 侧的槽位 `inject: (sessionId) => …` 回调里**每次现取**，别在注册那一刻取一次存进闭包。
 19. **Host 三桥的挂载结果必须落盘**：`lib/host-status.js` 每次启动往 `<DSH_HOME>/dsh-limbs/host-status.json` 写一份「谁挂了、挂了哪几条路由、失败原因」。它不是业务数据也不是新真源（路由名仍由各模块自己的常量给），是**给真机排查看的现场**。没有它，面板只能给出三句并列猜测；有了它，一条 `tools/host-diagnose.ps1` 就能定位。**离线测试不许写这份文件** —— 会盖掉真机的现场（recorder 见不到真 `ctx.fiber` 就不落盘）。
-20. **`proj-*` 技能的唯一源是插件包的 `assets/skills/`**（`lib/skills.js` 用 `ctx.skills.registerProvider()` 注册，rank 取 `BUNDLED_SKILL_RANK` = 600）。**别再往任何项目的 `.dsh/skills/` 拷** —— 拷一份就是第二份真源，必然漂移。用户要改就在 `~/.dsh/skills` 或项目 `.dsh/skills` 放同名技能，rank 低者胜、用户那份覆盖包内这份。两个硬约束：① `package.json` 的 `files` 必须有 `"assets"`，否则「本机能用、别人装上没技能」；② frontmatter 写坏一个字段（name 不 kebab-case / 缺 description）→ 官方注册表**静默丢弃整个技能**，模型侧无诊断，所以 `.dev/skills-test.mjs` 逐份校验。**`assets/skills/` 里的 SKILL.md 由 `check_docs.py` 的 `skill_dirs` 单独检查，它们不是本项目文档**（`skip_dirs` 里已排除 `assets`，否则正文里给"被服务的项目架子"的引用会被判悬空）。
+20. **`proj-*` 技能的唯一源是插件包的 `assets/skills/`**（`lib/skills.js` 用 `ctx.skills.registerProvider()` 注册，rank 取 `BUNDLED_SKILL_RANK` = 600）。**别再往任何项目的 `.dsh/skills/` 拷** —— 拷一份就是第二份真源，必然漂移。用户要改就在 `~/.dsh/skills` 或项目 `.dsh/skills` 放同名技能，rank 低者胜、用户那份覆盖包内这份。两个硬约束：① `package.json` 的 `files` 必须有 `"assets"`，否则「本机能用、别人装上没技能」；② frontmatter 写坏一个字段（name 不 kebab-case / 缺 description）→ 官方注册表**静默丢弃整个技能**，模型侧无诊断，所以 `.dev/skills-test.mjs` 逐份校验。**`assets/skills/` 里的 SKILL.md 不是本项目文档**（`check-docs.ps1` 只扫 `lib/` 源文件、不碰 `assets/`），由 `.dev/skills-test.mjs` 单独逐份校验。
 21. **`lib/handoff-create.js` 是模块八唯一会「凭空写出一个项目」的接口**，它的安全边界只有三条，缺一条就出事：① **补缺不覆盖**（2026-12-01 改口径：目标目录可以已经有文件结构，模板里缺的补上、模板里已有的**跳过并报出来**、别的文件一个都不碰；仍然拒的只剩「目标不是目录」「父目录不存在」「模板文件全都在 = 它本来就是个项目，该走登记」）；② **只建最后一层**，父目录必须已存在（防误敲盘符造出一串目录）；③ **失败全回滚**，而且回滚**只删自己建的东西**（`rmdir` 只删空目录，绝不用 `rm -rf` —— 预置了别人文件的目录必须留着）。配套两条实现坑：`mkdir(recursive)` 会把中间层（`Docs`）一起建出来而 `wroteDirs` 只记最末层 → 回滚漏删 → 目录非空 → `rmdir(root)` 失败 → **半截项目留在盘上**（实测踩到，现在逐层非递归建并逐层记账）；`..` 必须在 `resolve()` **折叠之前**按原始串判，否则 `C:\a\..\b` 被折成 `C:\b`，判 `..` 的那一行永远不命中。
     - **同一条路由的三个调用口（2026-12-03，Q12）**：`mode=create`（新建项目 / 非受管「一键初始化」）、`mode=create` + `files` 子集（「手动选择文件」勾选清单）、`mode=seed`（账表空态「拷模板初始化」）。**`seed` 是唯一会往「已有文件」里插内容的模式**，所以它的回滚必须写回原文而不是删文件（追加模式下删掉文件 = 把人家原有正文一起毁掉）；且**它只对「一行账都没有」的账表生效**，已经有账行一律拒 `ledger-exists`。`mode` 在 GET 上走 URL（预检），在 POST 上**只认请求体** —— 否则会出现「预检按 seed、真建却按 create 写全套」。
 22. **模板里不许放 `check-docs.ps1` 桩**（与 Q4=A 的措辞有出入，结论在这里）：桩要么永远 exit 0（＝假装自检通过，踩「不许默认 pass」红线），要么永远非 0（＝新项目一收尾就被④闸撤回）。两者都比「没有自检脚本」更糟——后者正是已拍板的 Q4 **降级条款**：没有就跳过，但必须**显式告知**。新建完成时会明说一句「本项目暂无自检脚本，收尾将跳过自检并告警」。

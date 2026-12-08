@@ -339,8 +339,9 @@ function makeStore(options = {}) {
   check('副标题「3 个工作区」', text.includes('3') && text.includes('个工作区'), text.slice(0, 120))
   check('三张卡都渲染出来', allByClass(view, 'pcard').length === 3,
     String(allByClass(view, 'pcard').length))
-  check('整卡是 button（不是只在名字上做链接）',
-    allByClass(view, 'pcard').every((node) => node.type === 'button'))
+  check('整卡可点（不是只在名字上做链接）',
+    allByClass(view, 'pcard').every((node) => node.type === 'div'
+      && node.props?.role === 'button' && typeof node.props?.onClick === 'function'))
   check('整卡有可读名（屏读器 / UIA 认得出项目）',
     allByClass(view, 'pcard').every((node) => String(node.props?.['aria-label'] || '').startsWith('打开项目')))
   check('卡片有项目名 / 路径 / 统计 / 徽标',
@@ -352,7 +353,10 @@ function makeStore(options = {}) {
   check('页脚「按最近使用排序」', text.includes('按最近使用排序'))
   check('页脚「来自工作区登记」', text.includes('来自工作区登记'))
   check('卡片网格用 pgrid（断点交给 CSS）', allByClass(view, 'pgrid').length === 1)
-  check('本机 3 个项目不出搜索框（设计稿 >6 才出）', hosts(view, 'input').length === 0)
+  // 2026-12-08：受管卡上新增「项目名」输入框，所以不能再按「有没有 input」判搜索框；
+  // 这里只看有没有「搜索项目…」那个输入。
+  check('本机 3 个项目不出搜索框（设计稿 >6 才出）',
+    hosts(view, 'input').every((node) => !String(node.props?.placeholder ?? '').includes('搜索')))
   // 头部现在并排两个入口：次「登记新工作区」（ghost）+ 主「+ 新建项目」。
   // 断言按类分开取，不能再用「第一个 newbtn」——那是次按钮。
   const createBtn = allByClass(view, 'newbtn')
