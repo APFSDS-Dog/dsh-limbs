@@ -1,8 +1,24 @@
 # dsh-limbs
 
-> DSH 的「手脚」：模块一把 composer 里那个朴素的模型选择器换成可搜索、双栏、键盘可用的版本；模块二把模型管理收敛成一页只读面板（上下文挡位与档位条滑杆已于 2026-11-26 删除）；模块三在对话结束后复盘 token 到底花在哪儿。模型数据来自 DSH 官方目录与原生事件流，不联网、不自建模型清单。
+**DSH 的模型选择器增强**：把 composer 里朴素的模型下拉换成可搜索、双栏、键盘可用的抽屉，另附模型管理页与对话结束后的 token 复盘报告。模型数据来自 DSH 官方目录与原生事件流 —— 不联网、不自建清单。
 
 ![MIT](https://img.shields.io/badge/license-MIT-blue)
+
+| 模型选择器 | 模型管理 | 复盘报告 |
+| :---: | :---: | :---: |
+| ![模型选择器](https://raw.githubusercontent.com/APFSDS-Dog/dsh-limbs/main/Docs/screenshots/model-picker.jpg) | ![模型管理](https://raw.githubusercontent.com/APFSDS-Dog/dsh-limbs/main/Docs/screenshots/model-management.jpg) | ![复盘报告](https://raw.githubusercontent.com/APFSDS-Dog/dsh-limbs/main/Docs/screenshots/review-report.jpg) |
+
+## 快速开始
+
+**本地 bundle（推荐先这样试）**
+
+1. 把仓库放到任意目录，DSH 插件管理里选「安装本地 bundle」，指向仓库根（含 `package.json` 的那一层）
+2. 安装器会写入 `link:<仓库路径>` 并生成符号链接，改源码后刷新即生效
+3. 刷新页面或重启 DSH，打开 composer 的模型选择器即可看到效果
+
+**npm**：尚未发布到 npm —— 请先用上面的本地 bundle 方式安装；发布后会在这里更新一行命令。手动安装与卸载细节见下方 [安装](#安装)。
+
+**兼容**：DSH >= 0.2.0 · Node >= 20
 
 ## 这是什么
 
