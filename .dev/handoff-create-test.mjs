@@ -79,9 +79,17 @@ log('== template')
     paths.includes('.dsh/handoff.yaml'), JSON.stringify(paths))
   check('模板含 .gitignore', paths.includes('.gitignore'), JSON.stringify(paths))
   check('模板建 Docs/devlog/ 目录', template.dirs.includes('Docs/devlog'), JSON.stringify(template.dirs))
-  check('模板**不含** check-docs 桩（Q4 降级：宁可没有，也不放假的自检）',
-    !paths.some((path) => path.includes('check-docs') || path.includes('check_docs')),
-    JSON.stringify(paths))
+  // 2026-12-08：Q6 从「保持现状无桩」改成「补桩」，且补的是**真检查**不是假桩。
+  // 这条断言守两件事：① 桩在 ② 它不是「永远 exit 0」那种。
+  check('模板含 check-docs.ps1 桩（Q6 = B）',
+    paths.includes('check-docs.ps1'), JSON.stringify(paths))
+  {
+    const stub = template.files.find((file) => file.path === 'check-docs.ps1')
+    check('桩里真的有判据（不是永远 exit 0 的摆设）',
+      /exit 1/.test(stub?.content ?? ''), '找不到 exit 1 —— 那是假桩')
+    check('桩注释写明了守什么',
+      /devlog/.test(stub?.content ?? ''), '看不到 devlog 字样')
+  }
 
   // 账表里那条初始化账行必须能被**同一条解析器**读出来 —— 否则第一次收尾必炸
   // （upsertLedgerRow 靠「最后一条账行」定位插入点，空表直接抛）。
@@ -395,12 +403,17 @@ log('== http')
   check('请求体不是 JSON → 400', badJson.status === 400, String(badJson.status))
 }
 
-// ── 6. 源码卫生：这个文件不许有「假自检」 ────────────────────────────────
+// ── 6. 源码卫生：桩可以放，但**不许是假自检** ──────────────────────────
 log('== source hygiene')
 {
   const source = readFileSync(join(here, '..', 'lib', 'handoff-create.js'), 'utf8')
-  check('没写 check-docs 桩文件（不许放假的自检）',
-    !/check-docs\.ps1['"]\s*,\s*content/.test(source))
+  // 2026-12-08：Q6 改成「补桩」。原来这条断言是「不许写桩」，
+  // 现在反过来守：**桩必须带真判据**。判据是「桩内容里出现 exit 1」——
+  // 永远 exit 0 的桩不会有这行。
+  check('放的是真自检桩（内容里有 exit 1，不是永远通过）',
+    /check-docs\.ps1[\s\S]{0,4000}?exit 1/.test(source))
+  check('桩里点名了它守的东西（devlog）',
+    /check-docs\.ps1[\s\S]{0,4000}?devlog/.test(source))
   check('令牌闸有（写盘路由不能是 CSRF 缺口）', source.includes('x-limbs-token'))
   check('有同源校验', source.includes('isSameOrigin'))
   check('回滚只删空目录（rmdir 而不是 rm -rf）',
@@ -483,8 +496,11 @@ log('== subset (Q12 手动选择文件)')
     check('子集预检不列 Docs/devlog/（没有勾中的文件落在里面）',
       !(picked.files ?? []).some((file) => file.path === 'Docs/devlog/'),
       JSON.stringify(picked.files))
-    check('子集预检照旧给出 selectable 全清单',
-      Array.isArray(picked.selectable) && picked.selectable.length === 3,
+    // 2026-12-08：模板从 3 份变 4 份（补了 check-docs.ps1 桩），所以从「写死 3」
+    // 改成「与模板实际文件数一致」—— 写死数量加一个模板文件就得改测试。
+    check('子集预检照旧给出 selectable 全清单（数量随模板走）',
+      Array.isArray(picked.selectable)
+      && picked.selectable.length === buildProjectTemplate({ now: NOW }).files.length,
       JSON.stringify(picked.selectable))
 
     const made = await createProject(target, { now: NOW, files: ['.dsh/handoff.yaml'] })
