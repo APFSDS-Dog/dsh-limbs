@@ -232,6 +232,11 @@ try {
       const result = await assembler.listener({ agent: exec.agent, step: 2, messages: ['human'] }, async () => decision)
       const injected = result.messages.find(m => m.source?.kind === 'limbs-hot-layer')
       check('注入了一条', injected !== undefined)
+      // 2026-12-08 真机事故回归：消息体少 role / id 会把会话日志写成不可加载。
+      check('注入消息形状合法（role=user，id 非空）',
+        injected?.role === 'user' && typeof injected?.id === 'string' && injected.id !== '',
+        JSON.stringify({ role: injected?.role, id: injected?.id }))
+      check('注入消息体里没有混入事件 type（kind）', !('kind' in (injected ?? {})))
       const text = injected?.content?.[0]?.text ?? ''
       check('账本段有任务', text.includes('注入测试'))
       check('第四段有 todos', text.includes('这一条要出现在第四段'))
