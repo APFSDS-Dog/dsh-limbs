@@ -42,7 +42,7 @@
 |---|---|
 | 模块 7 靠「一次性令牌」授权写盘 | **令牌没了**。闸只剩一道：`.dsh/handoff.yaml` 的 `write: true` |
 | 交接的落点是「工程文件」 | 真源改成 `.dsh/limbs/state.json`；`PROJECT_PROGRESS.md` / `Docs/devlog/` 是**投影** |
-| `lookup` / `commit` / `dry-run` 三个工具 | 换成四个：`limbs_state` / `limbs_close` / `limbs_decide` / `limbs_render` |
+| `lookup` / `commit` / `dry-run` 三个工具 | 换成四个：`limbs_state` / `limbs_close` / `limbs_decide` / `limbs_render`；**2026-12-08 增补第五个** `limbs_facts`（实测快照写入口，此前快照只能靠迁移生成） |
 | 事实表示四段（goal / confirmed_facts / excluded_paths / todos） | **沿用**，这一段的设计经受住了 |
 
 > 决策记录在 `PROJECT_PROGRESS.md` 的「已拍板」表（R1–R10）。

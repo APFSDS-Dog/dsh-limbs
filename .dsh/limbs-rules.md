@@ -15,11 +15,12 @@
 
 1. **收尾口令**：只有项目主本人说「任务收尾」才写 devlog / 账行。模型不能自己给自己发令牌。
 2. **写盘边界**：状态只有 `.dsh/limbs/state.json` 一份真源，Markdown 是它的投影。
-   能写真源的工具**只有四个**（都在 `limbs-tools.js`，闸同一道：`.dsh/handoff.yaml` 的 `write: true`）：
+   能写真源的工具**只有五个**（都在 `limbs-tools.js`，闸同一道：`.dsh/handoff.yaml` 的 `write: true`）：
 
    | 工具 | 写什么 |
    |---|---|
    | `limbs_close` | 任务 + 账行 |
+   | `limbs_facts` | 实测状态快照（整节替换） |
    | `limbs_decide` | 待拍板 / 已拍板 / 重开 |
    | `limbs_render` | **只**重建投影（不改真源） |
    | （旧）`handoff-create` | 新建项目的模板 |
