@@ -326,6 +326,7 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\two-write-paths-test.mjs      # 两条写盘路：面板写的账不能被投影冲掉
 & '<DSH 可执行文件>' .dev\panel-adapt-test.mjs          # 面板收尾端到端：真走四道闸 → 投影后账行还在
 & '<DSH 可执行文件>' .dev\panel-only-test.mjs           # 纯面板用户：从不调 limbs_*，注入里也要看得到账本
+& '<DSH 可执行文件>' .dev\regress-20261208-test.mjs     # 2026-12-08 体检回归：updatedAt / 非法 id / 竖线转义 / 手写小节保留
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 
