@@ -1,10 +1,13 @@
 {
   "name": "dsh-limbs",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
   "type": "module",
-  "description": "DSH 的「手脚」插件：把外部平台能力以模型选择器的形式暴露给用户。",
+  "description": "A DSH plugin that upgrades the composer's model picker into a searchable, two-column, keyboard-first drawer, with a model management page and a post-session token review. DSH 的模型选择器增强插件：可搜索、双栏、键盘可用的模型抽屉，附模型管理页与对话结束后复盘。",
   "license": "MIT",
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/APFSDS-Dog/dsh-limbs.git"
@@ -66,6 +69,10 @@
   },
   "author": "APFSDS-Dog <105074583+APFSDS-Dog@users.noreply.github.com>",
   "keywords": [
-    "dsh-plugin"
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "model-picker",
+    "plugin-bundle"
   ]
 }
