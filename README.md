@@ -6,7 +6,7 @@
 
 | 模型选择器 | 模型管理 | 复盘报告 |
 | :---: | :---: | :---: |
-| ![模型选择器](https://raw.githubusercontent.com/APFSDS-Dog/dsh-limbs/main/Docs/screenshots/model-picker.jpg) | ![模型管理](https://raw.githubusercontent.com/APFSDS-Dog/dsh-limbs/main/Docs/screenshots/model-management.jpg) | ![复盘报告](https://raw.githubusercontent.com/APFSDS-Dog/dsh-limbs/main/Docs/screenshots/review-report.jpg) |
+| ![模型选择器](Docs/screenshots/model-picker.jpg) | ![模型管理](Docs/screenshots/model-management.jpg) | ![复盘报告](Docs/screenshots/review-report.jpg) |
 
 ## 快速开始
 
