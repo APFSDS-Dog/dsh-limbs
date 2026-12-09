@@ -377,6 +377,8 @@ try {
 
       const { state, problems } = await migrateFromLegacy(proj, { name: '靶子' })
       check('迁移零问题', problems.length === 0, problems.join('；'))
+      check('迁移前言剥掉一级标题（否则渲染双标题）',
+        state.layout.progressPreamble === '', JSON.stringify(state.layout.progressPreamble))
       check('账行 1 条', state.ledger.length === 1)
       check('账行标题取账本而非 devlog 标题', state.ledger[0].title === '**改过的标题**')
       check('待拍板 1 条', state.pending.length === 1)
@@ -391,6 +393,16 @@ try {
       const keys = Object.keys(projected)
       check('投影用回原文件名', keys.some(k => k.includes('t-20261201-01_旧摘要.md')), keys.join(','))
       check('没有生成新文件名', !keys.some(k => k.includes('改过的标题')))
+
+      // 同一坑的渲染层兜底：`limbs_edit` 手写前言时也可能带标题，渲染必须只出一次标题。
+      const titled = createEmptyState({ name: 'X' })
+      titled.layout.progressPreamble = '# 项目进度\n\n说明文字'
+      const titledText = renderProgress(titled)
+      check('前言残留标题时渲染也只出一行标题',
+        (titledText.match(/^#\s/gm) ?? []).length === 1, titledText.slice(0, 120))
+      check('buildLayout 剥前言标题、保留说明',
+        buildLayout('# 旧标题\n\n说明文字\n\n## 一\n\n正文').preamble === '说明文字',
+        JSON.stringify(buildLayout('# 旧标题\n\n说明文字\n\n## 一\n\n正文').preamble))
 
       // 写状态并读回，确认端到端
       await writeState(proj, state)

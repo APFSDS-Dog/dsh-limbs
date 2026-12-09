@@ -59,7 +59,7 @@ DSH（DeepSeek Harness）的模型选择座位 `conversation.input.model` 默认
 
 - **保存**：即时保存 + 乐观更新 + 失败回滚；Host 侧按账号分桶、按 `updatedAt` 最新优先，多窗口通过 30 秒轮询和窗口 focus 同步。
 - **恢复默认**：二次确认后只恢复推理挡位，当前模型不变。
-- **设置项**：`effort`（默认推理强度，下拉）与 `costWarn`（费用超限提示，开关）。
+- **「Limbs 配置」设置页已于 2026-12-09 整页删除**：`effort`（默认推理强度）与 `costWarn`（费用超限提示）两项写进配置后没有任何代码消费，属不生效的假控件；页面、store、文案与 Host Config schema 一并撤掉，设置里只剩「模型管理」。
 
 完整设计与协议见 [Docs/design/MODULE2.md](Docs/design/MODULE2.md)（仓库内文档，不随包发布）。Host 保存接口 `GET/PUT /limbs/model-settings` 的令牌由 Host 启动时注入页面；`lib/host.js` 改动需要重启 DSH 才生效。
 
@@ -276,7 +276,7 @@ backdrop-filter: var(--dsw-menu-backdrop-filter);
 - 推理档位切换只对声明了 `reasoning` 的模型出现；没有该字段的提供商不显示胶囊。
 - **模块二的「模型选择」是只读展示**：设置分区没有 session，模型仍在 composer 选择器里切换；恢复默认不改变当前模型。
 - **模块二的同步范围是同一台 Host**：Host 文件按账号分桶、多窗口可同步；跨设备需要 DSH 账号后端接口，当前版本没有该通道，页面会明确显示「已保存到本机」或「服务端已同步」。
-- **模块二不再有档位控件**：上下文挡位与档位条滑杆已于 2026-11-26 删除（假控件 + 与 chips 重复，见 `Docs/design/PRD.md` §5）；设置页只剩「默认推理强度」与「费用超限时提示」。
+- **模块二不再有档位控件**：上下文挡位与档位条滑杆已于 2026-11-26 删除（假控件 + 与 chips 重复，见 `Docs/design/PRD.md` §5）；原「Limbs 配置」页（默认推理强度 + 费用超限提示）已于 2026-12-09 删除，两项均无消费方。
 
 ## 目录结构
 

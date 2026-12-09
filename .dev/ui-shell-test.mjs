@@ -1,13 +1,11 @@
 /**
  * 模块三 · UI 壳子离线测试（不启动 DSH、不联网、不装 jsdom）。
  *
- * 验证三件事：
- *   1. 注册面：settings.section / sidebarRightTabs / sidebar.right.pane.tab /
+ * 验证两件事：
+ *   1. 注册面：sidebarRightTabs / sidebar.right.pane.tab /
  *      sidebar.right.pane.tab.title / conversation.session.header.utilities
  *      都以正确的 id、order、key 出现，且旧的选择器席位没被弄坏。
- *   2. 设置页走 Host Config（假 `configForms`）：读写经官方接口，不再落
- *      localStorage；两个字段是真实枚举，默认值来自 Host 侧规格。
- *   3. 复盘面板走真数据：下拉来自 `modelDirectories`，「一键复盘」经
+ *   2. 复盘面板走真数据：下拉来自 `modelDirectories`，「一键复盘」经
  *      `remote.commands` 跑 `/limbs-review`，报告区把 Markdown 渲染成 HTML
  *      （含 XSS 转义断言）。
  *
@@ -181,7 +179,7 @@ if (cssStart !== -1) {
   check('CSS body is non-trivial (a stray backtick truncates it)', cssBody.length > 2000, String(cssBody.length))
   const strayBackticks = (cssBody.match(/`/g) || []).length
   check('no backtick inside the CSS template literal', strayBackticks === 0, String(strayBackticks))
-  check('settings CSS present', cssBody.includes('.limbs-switchKnob') && cssBody.includes('.limbs-select'))
+  check('review panel CSS present', cssBody.includes('.limbs-select') && cssBody.includes('.limbs-run'))
   check('panel CSS present', cssBody.includes('.limbs-run') && cssBody.includes('.limbs-md'))
   check('rendered-markdown CSS present', cssBody.includes('.limbs-md table') && cssBody.includes('.limbs-md pre'))
 }
@@ -195,35 +193,7 @@ check('the placeholder trigger copy is gone',
   !source.includes('占位触发') && !source.includes('reviewTriggered') && !source.includes('触发复盘'))
 check('the settings placeholder notice is gone', !source.includes('当前为界面占位') && !source.includes('settingsMock'))
 
-// ── 1. 假 Host 接口（configForms + remote.commands + modelDirectories）──
-// 官方 `ctx.configForms.get(entryId)` 的窄面：快照 + 订阅 + 一次写入。
-const configFormsState = {
-  value: { effort: 'medium', costWarn: true },
-  revision: 1,
-  writable: true,
-  status: 'ready',
-}
-const configFormListeners = new Set()
-const configFormWrites = []
-const configForms = {
-  get: (entryId) => ({
-    getSnapshot: () => ({
-      status: configFormsState.status,
-      value: { ...configFormsState.value },
-      revision: configFormsState.revision,
-      writable: configFormsState.writable,
-    }),
-    subscribe: (listener) => { configFormListeners.add(listener); return () => { configFormListeners.delete(listener) } },
-    set: (field, value) => {
-      configFormWrites.push({ entryId, field, value })
-      configFormsState.value = { ...configFormsState.value, [field]: value }
-      configFormsState.revision += 1
-      for (const listener of Array.from(configFormListeners)) listener()
-      return Promise.resolve(true)
-    },
-  }),
-}
-
+// ── 1. 假 Host 接口（remote.commands + modelDirectories）─────────────
 // 真实模型目录形状（与模块一读的同一个 store）。
 const directoryState = {
   current: { provider: 'scnet', model: 'DeepSeek-V4.1-Flash-1017-Event' },
@@ -327,7 +297,6 @@ const ctx = {
     if (name === 'slots') return slots
     if (name === 'sidebarRightTabs') return { register: (definition) => { tabTypes.push(definition); return noop } }
     if (name === 'sidebarRight') return { openTab: (kind) => { openedTabs.push(kind) } }
-    if (name === 'configForms') return configForms
     if (name === 'modelDirectories') return { directoryFor: () => directory }
     if (name === 'sessions') return { subagentAddress: () => undefined }
     if (name === 'remote.commands') return remoteCommands
@@ -346,13 +315,6 @@ const testApi = plugin.__test
 
 // ── 2. 注册面 ───────────────────────────────────────────────────────────
 log('== registration')
-
-const settings = (registry.get('settings.section') || [])[0]
-check('settings.section registered', settings !== undefined)
-check('settings uses its own cell id', settings?.options.id === 'limbs', JSON.stringify(settings?.options))
-check('settings order sits between plugins and agent-presets', settings?.options.order === 18)
-check('settings label is a thunk (follows locale)', typeof settings?.options.label === 'function')
-check('settings label text', settings?.options.label?.() === 'Limbs 配置', String(settings?.options.label?.()))
 
 // 第 2 段起右栏有两个 tab（模块三的复盘 + 模块八的项目），各自一条定义。
 // 这里仍然只关心**复盘**那一条：把它挑出来再断言，不放松对它的要求。
@@ -378,76 +340,6 @@ check('header entry id', headerEntry?.options.id === 'limbs-review')
 check('header entry order between schedule and unlag', headerEntry?.options.order === 28)
 check('model seat still shadows the stock one (no regression)',
   (registry.get('conversation.input.model') || []).some((entry) => entry.options.priority === -1))
-
-// ── 3. 设置页（Host Config）─────────────────────────────────────────────
-log('== settings section (Host Config)')
-const settingsView = render(settings.component, {})
-const selects = hosts(settingsView, 'select')
-const switchNode = settingsView.find((node) => node.props?.role === 'switch')
-check('one dropdown left after dropping the context row', selects.length === 1, String(selects.length))
-const effortOptions = (selects[0]?.props.children || []).map((option) => option.props.children)
-check('effort choices are the real enum and localized',
-  JSON.stringify(effortOptions) === JSON.stringify(['关闭', '服务商默认', '低', '中', '高', '最高']),
-  JSON.stringify(effortOptions))
-check('the page reads the Host value, not a local default',
-  selects[0]?.props.value === 'medium', String(selects[0]?.props.value))
-check('switch exposes aria-checked', switchNode?.props?.['aria-checked'] === 'true',
-  String(switchNode?.props?.['aria-checked']))
-check('switch is a native button', switchNode?.type === 'button')
-check('no placeholder notice on a healthy page',
-  !textOf(settingsView).includes('占位') && !textOf(settingsView).includes('configForms'),
-  textOf(settingsView).slice(0, 160))
-check('controls are enabled when the Host accepts writes',
-  selects[0]?.props.disabled === false && switchNode?.props?.disabled !== true)
-
-selects[0].props.onChange({ target: { value: '1m' } })
-check('effort write goes through configForms', configFormWrites.at(-1)?.field === 'effort'
-  && configFormWrites.at(-1)?.value === '1m', JSON.stringify(configFormWrites.at(-1)))
-check('effort write targets the dsh-limbs entry', configFormWrites.at(-1)?.entryId === 'dsh-limbs',
-  String(configFormWrites.at(-1)?.entryId))
-check('the old localStorage key is never written', storage.has('dsh-limbs:settings') === false,
-  JSON.stringify([...storage.keys()]))
-
-switchNode.props.onClick()
-check('switch write goes through configForms', configFormWrites.at(-1)?.field === 'costWarn'
-  && configFormWrites.at(-1)?.value === false, JSON.stringify(configFormWrites.at(-1)))
-
-// `useSyncExternalStore` 要求 getSnapshot 在数据未变时返回**同一引用**；
-// 每次 new 一个对象会让 React 判定「状态一直在变」并无限重渲染，
-// 最终 `Maximum update depth exceeded` → 整个设置分区白屏（真机踩过）。
-const settingsStore = testApi.createLimbsSettingsStore(configForms.get('dsh-limbs'))
-const firstSnapshot = settingsStore.read()
-const secondSnapshot = settingsStore.read()
-check('the settings snapshot is referentially stable while nothing changed',
-  firstSnapshot === secondSnapshot,
-  'read() returned a fresh object on every call — React will re-render forever')
-
-const settingsAgain = render(settings.component, {})
-const switchAgain = settingsAgain.find((node) => node.props?.role === 'switch')
-check('re-render reflects the Host value (switch off)', switchAgain?.props?.['aria-checked'] === 'false',
-  String(switchAgain?.props?.['aria-checked']))
-check('re-render reflects the Host value (effort 1m)',
-  hosts(settingsAgain, 'select')[0]?.props.value === '1m',
-  String(hosts(settingsAgain, 'select')[0]?.props.value))
-
-// 只读 / 缺席两种降级：要明说原因，且控件不可用。
-configFormsState.writable = false
-configFormsState.revision += 1
-for (const listener of Array.from(configFormListeners)) listener()
-const readOnlyView = render(settings.component, {})
-check('a read-only Host disables the dropdowns', hosts(readOnlyView, 'select')[0]?.props.disabled === true)
-check('a read-only Host explains itself', textOf(readOnlyView).includes('不接受写入'),
-  textOf(readOnlyView).slice(0, 160))
-configFormsState.writable = true
-configFormsState.revision += 1
-for (const listener of Array.from(configFormListeners)) listener()
-
-const noFormsView = render(testApi.makeLimbsSettingsSection({
-  get: (name) => (name === 'slots' ? slots : undefined),
-}), {})
-check('a missing configForms still renders the page', hosts(noFormsView, 'select').length === 1)
-check('a missing configForms explains itself', textOf(noFormsView).includes('这几项暂时改不了'),
-  textOf(noFormsView).slice(0, 160))
 
 // ── 4. 复盘面板（真数据）───────────────────────────────────────────────
 log('== review panel (real data)')

@@ -129,7 +129,7 @@ const cssBody = cssStart === -1 ? '' : source.slice(cssStart + 'const CSS = `'.l
   source.indexOf('`', cssStart + 'const CSS = `'.length))
 check('模块一 CSS 体仍非平凡（> 2000 字符）', cssBody.length > 2000, String(cssBody.length))
 check('模块一 CSS 体内无残留反引号', (cssBody.match(/`/g) || []).length === 0)
-check('模块一的开关样式没被改走', cssBody.includes('.limbs-switchKnob'))
+check('模块一的样式没被改走', cssBody.includes('.limbs-select'))
 
 const m8Start = source.indexOf('const M8_CSS = `')
 check('模块八 CSS 是独立常量', m8Start !== -1, String(m8Start))
@@ -240,13 +240,13 @@ check('模块一模型座位仍以 priority=-1 遮蔽官方',
   (registry.get('conversation.input.model') || []).some((options) => options.priority === -1))
 check('模块二模型管理页仍在（id limbs-model）',
   (registry.get('settings.section') || []).some((options) => options.id === 'limbs-model'))
-check('模块三 Limbs 配置页仍在（id limbs）',
-  (registry.get('settings.section') || []).some((options) => options.id === 'limbs'))
+check('模块三 Limbs 配置页已删（id limbs 不再注册）',
+  !(registry.get('settings.section') || []).some((options) => options.id === 'limbs'))
 check('模块三复盘标题行入口仍在（id limbs-review）',
   (registry.get('conversation.session.header.utilities') || []).some(
     (options) => options.id === 'limbs-review'))
-check('模块八没有往 settings.section 里塞第三个格子',
-  (registry.get('settings.section') || []).length === 2,
+check('模块八没有往 settings.section 里塞格子',
+  (registry.get('settings.section') || []).length === 1,
   String((registry.get('settings.section') || []).length))
 
 // ── 2. 独立 style 块：装入 + 热重载先清旧 ──────────────────────────────
@@ -256,7 +256,7 @@ check('style 已装进页面', styles.some((node) => node.id === T.M8_STYLE_ID),
 check('style 装的是模块八自己的 CSS',
   styles.find((node) => node.id === T.M8_STYLE_ID)?.textContent === T.M8_CSS)
 check('模块一的 style 也在、且文本没被换成 m8p',
-  styles.find((node) => node.id === 'dsh-limbs-styles')?.textContent?.includes('.limbs-switchKnob')
+  styles.find((node) => node.id === 'dsh-limbs-styles')?.textContent?.includes('.limbs-run')
   && !styles.find((node) => node.id === 'dsh-limbs-styles')?.textContent?.includes('.m8p-root'))
 
 // ── 3. 假 Host + 一级页 ────────────────────────────────────────────────

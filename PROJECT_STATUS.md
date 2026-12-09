@@ -5,7 +5,7 @@
 > 这个任务做了什么 → `Docs/devlog/`
 > 怎么跑起来 → `README.md`
 >
-> 最后核对：2026-12-08（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
+> 最后核对：2026-12-09（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
 
 ---
 
@@ -51,7 +51,7 @@
 > ⚠️ 本小节**是唯一允许写具体数字的地方** —— 因为它标了核对日期，是"**当时的事实**"，不是永久断言。
 > 每次核对**重写整节**，不要追加（追加必腐坏）。
 
-**核对日期：2026-12-08**
+**核对日期：2026-12-09**
 
 | 项 | 实测值 | 怎么核的 |
 |---|---|---|
@@ -63,8 +63,8 @@
 | 模型侧工具 | 6 个：`limbs_state` / `limbs_close` / `limbs_facts` / `limbs_edit` / `limbs_decide` / `limbs_render`（闸同一道 `write: true` + 权限档） | `lib/limbs-tools.js` 的 `applyLimbsTools().names` |
 | 文档数 | **不写死** —— 以 `check-docs.ps1` 的输出为准 | `pwsh -File ./check-docs.ps1` |
 | 文档自检 | **全绿，无跳过项**；ARCHITECTURE 覆盖 lib 源文件是真检查（新文件不登记会报红）；纯 PowerShell，不依赖 Python | 同上 —— 项数以脚本输出为准，不写死 |
-| 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；`peerDependencies` 只有 `@deepseek-ai/schemastery`（`>=3.18.2`，optional）一项；`react` / `cordis` 由宿主注入 | `package.json` 的 `peerDependencies` / `peerDependenciesMeta` |
-| 离线测试 | **不写死套数与条数** —— 以 `README.md` §开发 与各脚本输出为准；⚠️ `closeout-test` 需要全权限才跑得完 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
+| 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；**无 `peerDependencies`**（2026-12-09 删掉 Config schema 后清空，`@deepseek-ai/schemastery` 不再需要）；`react` / `cordis` 由宿主注入 | `package.json`（整份已无 `peerDependencies` / `peerDependenciesMeta`） |
+| 离线测试 | **不写死套数与条数** —— 以 `README.md` §开发 与各脚本输出为准；⚠️ closeout 一类要全权限才跑得完 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
 | /limbs/* 路由 | **八条**（档位 1 / 复盘 2 / 交接 5），三个桥位各登记各的 | `<DSH_HOME>/dsh-limbs/host-status.json`；`lib/*.js` 的 `…ROUTE` 常量 |
 
 ---

@@ -882,7 +882,7 @@ log('== 不回归')
   check('模块一模型座位仍是 priority=-1',
     (registry.get('conversation.input.model') ?? []).some((options) => options.priority === -1))
   check('模块二模型管理页仍在（limbs-model）', ids('settings.section').includes('limbs-model'))
-  check('模块三 Limbs 配置页仍在（limbs）', ids('settings.section').includes('limbs'))
+  check('模块三 Limbs 配置页已删（limbs 不再注册）', !ids('settings.section').includes('limbs'))
   check('模块三复盘标题行入口仍在（limbs-review）',
     ids('conversation.session.header.utilities').includes('limbs-review'))
   // Q19（2026-12-04 拍板）：左栏图标**加回来了**，main 宽页也注册了 ——
@@ -899,7 +899,7 @@ log('== 不回归')
       (options) => options.key === T.M8_PROJECTS_ID),
     JSON.stringify((registry.get('sidebar.right.pane.tab') ?? []).map((options) => options.key)))
   check('模块八没往 settings.section 塞格子',
-    (registry.get('settings.section') ?? []).length === 2,
+    (registry.get('settings.section') ?? []).length === 1,
     String((registry.get('settings.section') ?? []).length))
 }
 
@@ -912,10 +912,12 @@ log('== 不回归')
   check('接策划提示词写死「先拆解，不先动手」',
     String(prompt).includes('先拆解') && String(prompt).includes('不先动手'),
     String(prompt).slice(0, 160))
-  check('接策划提示词指明三份产物的落点',
-    ['PROJECT_STATUS.md', 'PROJECT_PROGRESS.md', 'Docs/devlog/'].every(
+  check('接策划提示词把落盘指到 limbs_* 工具（不是手写 Markdown）',
+    ['limbs_close', 'limbs_decide', 'limbs_edit', 'limbs_render'].every(
       (p) => String(prompt).includes(p)),
     String(prompt).slice(0, 200))
+  check('接策划提示词点明写盘闸 write: true（没有就只回显不落盘）',
+    String(prompt).includes('write: true'), String(prompt).slice(0, 200))
   check('接策划提示词要求「过程现在不写」', String(prompt).includes('现在不写'))
 
   // ② 弹层能渲染，且**只给复制**——不许出现「自动发送」这种越权动作。

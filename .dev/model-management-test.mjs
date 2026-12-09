@@ -349,7 +349,9 @@ check('模块二注册为独立设置分区', modelEntry !== undefined)
 check('模块二使用自己的 id（不顶掉官方模型页）', modelEntry?.options.id === 'limbs-model')
 check('模块二排在官方模型页之后', modelEntry?.options.order === 11)
 check('模块二菜单名为中文“模型管理”', modelEntry?.options.label?.() === '模型管理')
-check('模块三设置分区仍保留', settingsEntries.some((entry) => entry.options.id === 'limbs'))
+check('设置分区只剩模块二一格（原「Limbs 配置」页已删）',
+  settingsEntries.length === 1 && settingsEntries[0].options.id === 'limbs-model',
+  JSON.stringify(settingsEntries.map((entry) => entry.options.id)))
 check('模块一模型座位未被破坏',
   (registry.get('conversation.input.model') || []).some((entry) => entry.options.priority === -1))
 
