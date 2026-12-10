@@ -345,14 +345,19 @@ try {
       }
 
       const normalText = await makeInject()
-      check('有 handoff.yaml 的树不带提示', !normalText.includes('本树没有 `.dsh/handoff.yaml`'), normalText.slice(-120))
+      check('真写开的树不带提示', !normalText.includes('未开真写'), normalText.slice(-120))
 
       // 模拟新工作树：PROJECT_PROGRESS.md 跟着分支来了，但 handoff.yaml 不入库。
       await rm(join(root, '.dsh', 'handoff.yaml'), { force: true })
       const treeText = await makeInject()
       check('受管树照常注入（账表在库）', treeText.includes('树里一笔'))
-      check('★ 注入带「本树没有 .dsh/handoff.yaml」提示', treeText.includes('本树没有 `.dsh/handoff.yaml`'))
+      check('★ 缺 handoff.yaml → 注入提示', treeText.includes('本树未开真写'))
       check('提示里给了补桩命令', treeText.includes('.dsh\\handoff.yaml.template'))
+
+      // 存在但 write:false（复制了模板却忘改 true 的最常见踩坑）→ 同样提示。
+      await writeFile(join(root, '.dsh', 'handoff.yaml'), 'write: false\n', 'utf8')
+      const halfText = await makeInject()
+      check('★ 存在但 write:false → 也提示', halfText.includes('本树未开真写'))
     } finally { await rm(root, { recursive: true, force: true }) }
   }
 } finally {
