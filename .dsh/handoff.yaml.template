@@ -1,0 +1,18 @@
+# 项目级收尾配置模板（Q27）
+#
+# 为什么它是 .template 而不是 handoff.yaml：
+# `.dsh/handoff.yaml` 一旦入库 = 默认允许真写（谁 clone 下来都能改账本），
+# 所以真文件故意不进 git；本模板不生效，只跟着仓库 / 分支 / worktree 走。
+#
+# 新工作树（或新 clone）补桩：
+#   copy .dsh\handoff.yaml.template .dsh\handoff.yaml
+#   然后把下面 write 改成 true
+#
+# 字段（缺项 = 继承代码里的 DEFAULT_HANDOFF_CONFIG；只写与默认不同的项）：
+#   inject       热注入开关（默认 true）
+#   write        真写总开关（默认 false）
+#   ledgerRecent 账表滑窗行数（默认 10）
+#   checkCommand 写后自检命令（默认空 = 自动探测 check-docs.ps1 / check_docs.py）
+
+inject: true
+write: false

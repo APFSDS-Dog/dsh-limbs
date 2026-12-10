@@ -330,6 +330,31 @@ try {
     const noPolicy = collect(() => undefined)
     check('拿不到 sandboxPolicy 时 fail-safe 拒写', String(await noPolicy['limbs_close'].execute({ title: 'x', conclusion: 'y' }, exec)).includes('sandboxPolicy'))
   }
+
+  // ── 十四、新工作树：账表在库、`.dsh/handoff.yaml` 不在 → 注入带提示（Q27）
+  console.log('=== 十四、缺 handoff.yaml 的树注入带提示 ===')
+  {
+    const root = await makeProject({ write: true })
+    try {
+      await runClose({ title: '树里一笔', conclusion: '写好了' }, root, now)
+      const makeInject = async () => {
+        const assembler = createStateAssembler({ projectRoot: root })
+        const agent = { session: { header: { cwd: root } }, inbox: { prepend: () => {} } }
+        const result = await assembler.listener({ agent, step: 2, messages: ['h'] }, async () => ({ kind: 'ok', messages: ['h'] }))
+        return result.messages.find(m => m.source?.kind === 'limbs-hot-layer')?.content?.[0]?.text ?? ''
+      }
+
+      const normalText = await makeInject()
+      check('有 handoff.yaml 的树不带提示', !normalText.includes('本树没有 `.dsh/handoff.yaml`'), normalText.slice(-120))
+
+      // 模拟新工作树：PROJECT_PROGRESS.md 跟着分支来了，但 handoff.yaml 不入库。
+      await rm(join(root, '.dsh', 'handoff.yaml'), { force: true })
+      const treeText = await makeInject()
+      check('受管树照常注入（账表在库）', treeText.includes('树里一笔'))
+      check('★ 注入带「本树没有 .dsh/handoff.yaml」提示', treeText.includes('本树没有 `.dsh/handoff.yaml`'))
+      check('提示里给了补桩命令', treeText.includes('.dsh\\handoff.yaml.template'))
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }
 } finally {
   // 兜底：清理所有 limbs-* 临时目录
 }

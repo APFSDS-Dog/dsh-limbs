@@ -266,6 +266,7 @@ backdrop-filter: var(--dsw-menu-backdrop-filter);
   热注入从状态里取四段（任务账 / 待拍板 / 事实快照 / 上次遗留），**不解析 Markdown**，所以改标题不会让它失效。
   面板侧收尾仍走老的四道闸（令牌 / 权限档 / 配置 / 自检）；两条路写同一批文件，由 `lib/recover.js` 在投影前回收磁盘上多出来的账行，**互不覆盖**。
   写盘只认一个开关：项目里 `.dsh/handoff.yaml` 写 `write: true`（模型侧）或项目主说过「任务收尾」拿到令牌（面板侧）。
+  工作树 / 新 clone 补桩：`.dsh/handoff.yaml` 故意不入库（入库 = 默认允许真写），所以新树里没有它；把 `.dsh/handoff.yaml.template` 复制成 `.dsh/handoff.yaml`，再把 `write` 改成 `true` 即可（模板跟着分支 / 工作树走）。
 
 ## 已知限制
 
@@ -342,6 +343,7 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\limbs-edit-test.mjs           # limbs_edit：人写小节/前言写入口（闸 / 替换 / 清空 / 生成类拒绝）
 & '<DSH 可执行文件>' .dev\limbs-decide-test.mjs         # limbs_decide：ask / lock / reopen / list + 编号不撞
 & '<DSH 可执行文件>' .dev\limbs-facts-test.mjs          # limbs_facts：闸 / 整节替换 / 参数校验 / 纯面板项目
+& '<DSH 可执行文件>' .dev\write-lock-test.mjs           # Q25：进程内写盘互斥（并发两笔收尾不互相覆盖 / 失败不阻断）
 & '<DSH 可执行文件>' .dev\two-write-paths-test.mjs      # 两条写盘路：面板写的账不能被投影冲掉
 & '<DSH 可执行文件>' .dev\panel-adapt-test.mjs          # 面板收尾端到端：真走四道闸 → 投影后账行还在
 & '<DSH 可执行文件>' .dev\panel-only-test.mjs           # 纯面板用户：从不调 limbs_*，注入里也要看得到账本
