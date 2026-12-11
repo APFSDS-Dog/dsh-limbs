@@ -346,6 +346,8 @@ try {
 
       const normalText = await makeInject()
       check('真写开的树不带提示', !normalText.includes('未开真写'), normalText.slice(-120))
+      check('注入里写了激活窗口用法（unknown tool ≠ 故障）', normalText.includes('按需激活')
+        && normalText.includes('下一 step 再调一次'), normalText.slice(0, 200))
 
       // 模拟新工作树：PROJECT_PROGRESS.md 跟着分支来了，但 handoff.yaml 不入库。
       await rm(join(root, '.dsh', 'handoff.yaml'), { force: true })
