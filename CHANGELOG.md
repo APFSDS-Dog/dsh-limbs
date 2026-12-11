@@ -1,14 +1,6 @@
 # Changelog
 
-## 0.2.1 · 2026-12-09（未发布）
-
-### 移除
-- 「Limbs 配置」设置页（`settings.section` / `id: 'limbs'`）整页删除：`effort`（默认推理强度）与 `costWarn`（费用超限提示）写进 profile 配置后没有任何代码消费，属不生效的假控件。
-- 连带撤掉该页的 Client 代码（store / 文案 / 只属该页的 CSS）与 Host 侧 `Config` schema（`LIMBS_CONFIG_SPEC` / `buildLimbsConfig`）。
-- `package.json` 不再声明 `@deepseek-ai/schemastery` peer 依赖（唯一用途就是那份 Config）。
-- 设置分区现在只剩模块二的「模型管理」（`limbs-model`）。
-
-## 0.2.0 · 2026-12-08
+## 0.2.0 · 2026-12-11
 
 首个可分发版本，把 v0.1.0 之后的模块与工具一并收进包里。
 
@@ -22,7 +14,6 @@
 ### 模块二 · 模型管理
 - 只读面板：当前模型 + 推理档位 chips + 恢复默认
 - 即时保存、乐观更新、失败回滚；按账号分桶、多窗口 30 秒轮询同步
-- 设置项：`effort`（默认推理强度）、`costWarn`（费用超限提示）
 
 ### 模块三 · 复盘分析器
 - 工具 `analyze_conversation_efficiency` + 命令 `/limbs-review [top_n]`
@@ -39,6 +30,13 @@
 - 补 `limbs_facts` 与 `limbs_edit` 写入口
 - 权限档闸、单一数据源收敛、`recover.js` 补进 `files` 白名单
 - 日期 / 路径 / 转义 / 手写小节 / 原子写一批修正
+- 热注入写明按需工具激活窗口（激活结果下一 step 才进白名单，`unknown tool` 下一 step 重试）
+
+### 移除
+- 「Limbs 配置」设置页（`settings.section` / `id: 'limbs'`）整页删除：`effort`（默认推理强度）与 `costWarn`（费用超限提示）写进 profile 配置后没有任何代码消费，属不生效的假控件。
+- 连带撤掉该页的 Client 代码（store / 文案 / 只属该页的 CSS）与 Host 侧 `Config` schema（`LIMBS_CONFIG_SPEC` / `buildLimbsConfig`）。
+- `package.json` 不再声明 `@deepseek-ai/schemastery` peer 依赖（唯一用途就是那份 Config）。
+- 设置分区现在只剩模块二的「模型管理」（`limbs-model`）。
 
 ## 0.1.0 · 2026-11-14
 

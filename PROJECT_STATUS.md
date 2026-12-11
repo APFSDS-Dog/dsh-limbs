@@ -38,7 +38,7 @@
 | 领域 / 定位 | DSH 插件：模型选择器 · 模型管理 · 复盘 · 窗口交接（模块号见 `Docs/design/PRD.md`） |
 | 工程根 | `D:\Projects\dsh-limbs`（**换机器按主机名查 `Docs/tech/机器环境档案.md`**） |
 | 技术栈 | 原生 ESM JavaScript（**无构建步骤**）+ DSH 插件宿主 API（cordis） |
-| 当前阶段 | v0.2（v0.1.0 已发布上架） |
+| 当前阶段 | **v0.2 已发布（2026-12-11，GitHub Release `v0.2.0`）** —— 六个落地模块全部完成；2b / 4 / 5 / 6 四个未做模块带进下一阶段 |
 | 数据源 | **无数据表** —— 插件只读写 JSON 配置与 `<DSH_HOME>` 下的状态文件（`dsh-limbs/`：模型档位、令牌、**复盘报告**） |
 | 发布物 | `lib/` · `assets/` · `locale/` · `icon.svg` · `cordis.patch.yml` · `README.md`（**真源是 `package.json` 的 `files` 白名单，以它为准**）。⚠️ **`Docs/` 不进包** —— 它只留在仓库里给开发者看 |
 
@@ -105,5 +105,5 @@
 
 ## 五、当前阶段与指针
 
-- **当前阶段**：v0.2 → 详情见 `PROJECT_PROGRESS.md`
+- **当前阶段**：**v0.2 已发布（2026-12-11，GitHub Release `v0.2.0`）** —— 六个落地模块全部完成；2b / 4 / 5 / 6 四个未做模块带进下一阶段。详情见 `PROJECT_PROGRESS.md`
 - **卡点 / 下一步 / 待拍板**：**不在本文件** → `PROJECT_PROGRESS.md`
