@@ -314,28 +314,6 @@ function makeStore(body, options = {}) {
         }),
       })
     }
-    // 收尾预检：默认「没口令」（动作区该置灰）；测端到端时用 options.tokenOk 打开。
-    if (String(url).includes('/limbs/handoff-closeout')) {
-      const ok = options.tokenOk === true
-      return Promise.resolve({
-        ok: true, status: 200,
-        json: () => Promise.resolve({
-          ok: true,
-          root: 'D:\\Projects\\example-repo',
-          registered: true,
-          token: ok
-            ? { ok: true, token: 'tok', sessionId: 's', expiresAt: Date.now() + 600000 }
-            : { ok: false, reason: '缺口令：本会话还没有口令' },
-          preview: {
-            ok: true, id: 't-20261129-03', write: true,
-            files: [
-              { kind: 'new', path: 'Docs/devlog/t-20261129-03_待填标题.md' },
-              { kind: 'modify', path: 'PROJECT_PROGRESS.md' },
-            ],
-          },
-        }),
-      })
-    }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
   }
   const store = T.createProjectsStore({
@@ -413,17 +391,14 @@ check('③ 动作区：主按钮是「收尾」', text.includes('收尾'))
 check('③ 动作区：次按钮「收尾并提交」', text.includes('收尾并提交'))
 check('③ 动作区：跑自检 / 打开项目目录',
   text.includes('跑自检') && text.includes('打开项目目录'))
-// 3-a（2026-11-30 项目主拍板）：缺口令时**可以看、不能交**。
-// 「收尾」可点（只弹表单预览）；「收尾并提交」置灰并写明是口令原因。
-check('③ 缺口令时「收尾」仍可点（可以看表单）',
+// 决策 1+2 后：不再有「缺口令」态 —— 写盘只认 write:true + 权限档，
+// 收尾按钮只给 Agent 发指令。写盘开 + 空闲 → 两个收尾按钮都可用。
+check('③ 收尾（不提交）可点',
   allByClass(view, 'btn')[0]?.props?.disabled !== true,
   String(allByClass(view, 'btn')[0]?.props?.disabled))
-check('③ 缺口令时「收尾并提交」置灰',
-  allByClass(view, 'btn')[1]?.props?.disabled === true,
+check('③ 收尾并提交也可点（没有口令闸了）',
+  allByClass(view, 'btn')[1]?.props?.disabled !== true,
   String(allByClass(view, 'btn')[1]?.props?.disabled))
-check('③ 灰的那个写明原因是口令（不静默）',
-  String(allByClass(view, 'btn')[1]?.props?.title ?? '').includes('口令'),
-  String(allByClass(view, 'btn')[1]?.props?.title))
 check('③ 上次收尾时间来自最新 devlog 的 mtime', text.includes('上次收尾'),
   text.slice(0, 0) + '')
 
@@ -632,220 +607,6 @@ log('== 一级页')
   check('进二级页记了 lastUsedAt（localStorage 里能看到）',
     JSON.parse(globalThis.localStorage.getItem(T.M8_LAST_USED_KEY) ?? '{}')['D:\\workspace'] > 0,
     globalThis.localStorage.getItem(T.M8_LAST_USED_KEY))
-}
-
-// ── 11b. 收尾表单（分级：标题 + 结论必填，四段可选）─────────────────────
-//  这一节守的是 2026-11-29 那次「空壳账行」的教训：界面收尾不许产出「（待填）」。
-log('== 收尾表单')
-{
-  // ① 纯逻辑面：m8CloseoutEntry
-  const made = T.m8CloseoutEntry({ title: '模块八 收尾', conclusion: '链路打通' })
-  check('标题 + 结论 → 成一条 entry', made.ok === true && made.entry.title === '模块八 收尾',
-    JSON.stringify(made.error))
-  check('没填 next 时补 —', made.entry.next === '—', String(made.entry.next))
-  check('没填 status 时补 done', made.entry.status === 'done', String(made.entry.status))
-  check('四段全空 → 四段都写「本份由界面收尾生成，正文未填。」',
-    Object.values(made.entry.sections).every((text) => text === T.M8.formSectionsPlaceholder),
-    JSON.stringify(made.entry.sections))
-  check('四段全空时**绝不**出现「（待填）」',
-    !JSON.stringify(made.entry).includes('（待填）'), JSON.stringify(made.entry.sections))
-
-  const partial = T.m8CloseoutEntry({
-    title: '模块八', conclusion: '只填一段', goal: '走通链路',
-  })
-  check('只填一段时，那段原样保留', partial.entry.sections.goal === '走通链路',
-    JSON.stringify(partial.entry.sections))
-  check('其余空段写「（未填）」（看得出有人填过）',
-    partial.entry.sections.confirmed_facts === T.M8.formEmptySections
-    && partial.entry.sections.excluded_paths === T.M8.formEmptySections
-    && partial.entry.sections.todos === T.M8.formEmptySections,
-    JSON.stringify(partial.entry.sections))
-
-  check('缺标题 → 拒', T.m8CloseoutEntry({ conclusion: 'x' }).ok === false)
-  check('缺结论 → 拒', T.m8CloseoutEntry({ title: 'x' }).ok === false)
-  check('标题超 15 字 → 拒（与 validateLedgerEntry 同一口径）',
-    T.m8CloseoutEntry({ title: '一'.repeat(16), conclusion: 'x' }).ok === false)
-  check('结论超 20 字 → 拒', T.m8CloseoutEntry({ title: 'x', conclusion: '一'.repeat(21) }).ok === false)
-  check('15 字标题 + 20 字结论刚好过（边界不误杀）',
-    T.m8CloseoutEntry({ title: '一'.repeat(15), conclusion: '二'.repeat(20) }).ok === true)
-  check('标题前后空白被去掉', T.m8CloseoutEntry({ title: '  模块八  ', conclusion: ' x ' }).entry.title === '模块八')
-  check('status 乱填不在这里偷偷改（交给 validateLedgerEntry 拒）',
-    T.m8CloseoutEntry({ title: 'x', conclusion: 'y', status: 'whatever' }).entry.status === 'whatever')
-
-  // ② 渲染面：表单长什么样
-  const got = []
-  const formView = render(T.M8CloseoutForm, {
-    busy: false,
-    onCancel: () => got.push('cancel'),
-    onSubmit: (entry, commit) => got.push({ entry, commit }),
-  })
-  const formText = textOf(formView)
-  check('表单顶部有那句小字（要完整四段去对话里说口令）',
-    formText.includes('要完整四段，请在对话里说「任务收尾」让 agent 写'), formText.slice(0, 200))
-  check('表单标题「收尾 · 填这一次的任务」', formText.includes('收尾 · 填这一次的任务'))
-  check('标题与结论的必填提示都在',
-    formText.includes('必填 · ≤ 15 字') && formText.includes('必填 · ≤ 20 字'))
-  check('四段提示里明说不写「（待填）」', formText.includes('不写「（待填）」'))
-  check('有 6 个输入（2 单行 + 4 多行）',
-    hosts(formView, 'input').length === 2 && hosts(formView, 'textarea').length === 4,
-    `input=${hosts(formView, 'input').length} textarea=${hosts(formView, 'textarea').length}`)
-  check('三个按钮：收尾 / 收尾并提交 / 取消',
-    formText.includes('收尾') && formText.includes('收尾并提交') && formText.includes('取消'))
-
-  // ③ 空表单点提交 → 报错，不 onSubmit
-  //    ⚠️ 这个微型 React 的 state 以**组件函数**为键（与真 React 的挂载实例不同），
-  //    所以「点了之后再渲染一次」看到的就是点完的状态 —— 正好用来断言。
-  const submitted = []
-  const emptySubmit = render(T.M8CloseoutForm, {
-    busy: false, onCancel: noop, onSubmit: (entry, commit) => submitted.push({ entry, commit }),
-  })
-  const firstButton = emptySubmit.filter((node) => node.type === 'button')[0]
-  firstButton.props.onClick()
-  const afterEmpty = render(T.M8CloseoutForm, {
-    busy: false, onCancel: noop, onSubmit: (entry, commit) => submitted.push({ entry, commit }),
-  })
-  check('空表单点「收尾」→ 不提交', submitted.length === 0, JSON.stringify(submitted))
-  check('空表单点「收尾」→ 出必填提示',
-    textOf(afterEmpty).includes('标题和结论都得填'), textOf(afterEmpty).slice(-160))
-
-  // ④ 覆盖层：表单弹出时底下的动作区**不许**同时渲染。
-  //    真机踩到过「表单按钮 + 动作区按钮」两排同名按钮（2026-11-29）。
-  const modal = render(T.M8Modal,
-    { title: '收尾 · 填这一次的任务' },
-    createElement('span', null, 'body'))
-  check('覆盖层有背板（挡住底下内容）', allByClass(modal, 'm8modal-backdrop').length === 1)
-  check('覆盖层有独立面板与滚动体',
-    allByClass(modal, 'm8modal-panel').length === 1 && allByClass(modal, 'm8modal-body').length === 1)
-  check('覆盖层带关闭按钮（×）', allByClass(modal, 'm8modal-x').length === 1)
-  check('覆盖层是 dialog 语义（读屏能认）',
-    modal[0]?.props?.role === 'dialog' && modal[0]?.props?.['aria-modal'] === 'true',
-    JSON.stringify({ role: modal[0]?.props?.role, modal: modal[0]?.props?.['aria-modal'] }))
-
-  // ⑤ 端到端：点「收尾」之后，二级页里**不许**同时出现动作区与表单。
-  //    这一条才是「重复按钮」那个 bug 的回归断言 —— 只测 M8Modal 组件测不出来。
-  //    （这个微型 React 的 state 以组件函数为键，所以「再渲染一次」看到的就是点完的状态。）
-  {
-    const live = makeStore(detailBody(), { tokenOk: true })
-    await live.store.openProject('D:\\Projects\\example-repo')
-    // openProject 里的收尾预检是 fire-and-forget（`void preflightCloseout`）：
-    // 等一轮微任务，`state.closeoutPre.token.ok` 才是 true，按钮才不是灰的。
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const props = { store: live.store, state: live.store.getSnapshot(), pluginCtx: undefined }
-    const idle = render(T.LimbsProjectDetailPage, props)
-    check('未点收尾时动作区在（acts 一块）', allByClass(idle, 'acts').length === 1,
-      String(allByClass(idle, 'acts').length))
-    check('未点收尾时没有覆盖层', allByClass(idle, 'm8modal').length === 0,
-      String(allByClass(idle, 'm8modal').length))
-
-    // 点动作区的主按钮「收尾」→ 面板 setForm({commit:false})
-    const primary = allByClass(idle, 'btn--primary').find((node) => node.type === 'button')
-    check('动作区有主按钮「收尾」', primary !== undefined)
-    primary.props.onClick()
-
-    const opened = render(T.LimbsProjectDetailPage, props)
-    check('点收尾后覆盖层出现', allByClass(opened, 'm8modal').length === 1,
-      String(allByClass(opened, 'm8modal').length))
-    check('点收尾后**动作区不再渲染**（不再有两排同名按钮）',
-      allByClass(opened, 'acts').length === 0, String(allByClass(opened, 'acts').length))
-    const openedButtons = allByClass(opened, 'btn--primary').filter((node) => node.type === 'button')
-    check('页面上只剩一组「收尾」主按钮', openedButtons.length === 1, String(openedButtons.length))
-    check('覆盖层里那张表单在', allByClass(opened, 'cfgform').length === 1,
-      String(allByClass(opened, 'cfgform').length))
-  }
-
-  // ⑤b 3-a：**缺口令**时点「收尾」也要能打开表单（可以看、不能交）。
-  //     昨晚就是因为按钮全灰，「先看截图再发口令」白花了一张令牌。
-  {
-    // ⚠️ 这个微型 React 的 state 以**组件函数**为键（不是挂载实例），所以上面 ⑤ 点开
-    // 的表单会一直留着。每个「从零开始的场景」都得先把那份 state 擦掉，否则看到的
-    // 是上一段遗留的 form !== null（这正是第一次跑这条断言时它假失败的原因）。
-    stateStore.delete(T.LimbsProjectDetailPage)
-
-    const noTok = makeStore(detailBody(), { tokenOk: false })
-    await noTok.store.openProject('D:\\Projects\\example-repo')
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const props = { store: noTok.store, state: noTok.store.getSnapshot(), pluginCtx: undefined }
-    const idle = render(T.LimbsProjectDetailPage, props)
-    check('缺口令时「收尾」按钮不是灰的（能点开看）',
-      allByClass(idle, 'btn')[0]?.props?.disabled !== true,
-      String(allByClass(idle, 'btn')[0]?.props?.disabled))
-    check('缺口令时「收尾并提交」仍是灰的',
-      allByClass(idle, 'btn')[1]?.props?.disabled === true,
-      String(allByClass(idle, 'btn')[1]?.props?.disabled))
-
-    allByClass(idle, 'btn')[0].props.onClick()
-    const opened = render(T.LimbsProjectDetailPage, props)
-    check('缺口令时点收尾 → 表单独自弹出来',
-      allByClass(opened, 'm8modal').length === 1 && allByClass(opened, 'cfgform').length === 1,
-      `${allByClass(opened, 'm8modal').length}/${allByClass(opened, 'cfgform').length}`)
-    // 那条提示必须在**打开时就出现在顶部**，不能等填完 6 个框点提交才说。
-    check('表单顶部有「当前没有令牌」提示',
-      textOf(opened).includes('当前没有令牌'), textOf(opened).slice(0, 200))
-    check('提示里说清「可以先填；要提交请在对话里说任务收尾」',
-      textOf(opened).includes('可以先填'), textOf(opened).slice(0, 240))
-    // 表单里的两个提交按钮必须仍然不可用（缺口令下不许交）。
-    const submitButtons = allByClass(opened, 'btn').filter((node) => node.type === 'button')
-      .filter((node) => node.props.children === '收尾' || node.props.children === '收尾并提交')
-    check('缺口令时表单里两个提交按钮都不可用',
-      submitButtons.length === 2 && submitButtons.every((node) => node.props.disabled === true),
-      JSON.stringify(submitButtons.map((node) => ({ label: node.props.children, off: node.props.disabled }))))
-    check('表单里那两个按钮也写明是口令原因',
-      submitButtons.every((node) => String(node.props.title ?? '').includes('口令')),
-      JSON.stringify(submitButtons.map((node) => node.props.title)))
-  }
-
-  // ⑤c 3-a 反面：**有令牌**时顶部那条提示不该出现。
-  {
-    stateStore.delete(T.LimbsProjectDetailPage)
-    const withTok = makeStore(detailBody(), { tokenOk: true })
-    await withTok.store.openProject('D:\\Projects\\example-repo')
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const props = { store: withTok.store, state: withTok.store.getSnapshot(), pluginCtx: undefined }
-    const idle = render(T.LimbsProjectDetailPage, props)
-    allByClass(idle, 'btn')[0].props.onClick()
-    const opened = render(T.LimbsProjectDetailPage, props)
-    check('有令牌时表单顶部**没有**缺口令提示',
-      !textOf(opened).includes('当前没有令牌'), textOf(opened).slice(0, 200))
-    const submitButtons = allByClass(opened, 'btn').filter((node) => node.type === 'button')
-      .filter((node) => node.props.children === '收尾' || node.props.children === '收尾并提交')
-    check('有令牌时表单里两个提交按钮可用',
-      submitButtons.length === 2 && submitButtons.every((node) => node.props.disabled !== true),
-      JSON.stringify(submitButtons.map((node) => node.props.disabled)))
-  }
-
-  // ⑤d 3-b：聚焦重取预检（用假 window 打桩计数，不碰真浏览器）。
-  {
-    const calls = []
-    const listeners = new Set()
-    const fakeWindow = {
-      addEventListener: (name, fn) => { listeners.add(fn); calls.push(`add:${name}`) },
-      removeEventListener: (name, fn) => { listeners.delete(fn); calls.push(`remove:${name}`) },
-      document: { visibilityState: 'visible' },
-    }
-    let refetched = 0
-    const dispose = T.m8FocusRefetch(fakeWindow, () => { refetched += 1 })
-    check('聚焦重取：挂了 focus 监听', listeners.size === 1, JSON.stringify(calls))
-    // 手动触发一次 focus
-    for (const fn of listeners) fn()
-    check('聚焦时触发一次预检', refetched === 1, String(refetched))
-    // 页面隐藏时不打接口
-    fakeWindow.document.visibilityState = 'hidden'
-    for (const fn of listeners) fn()
-    check('页面不可见时**不**打接口', refetched === 1, String(refetched))
-    fakeWindow.document.visibilityState = 'visible'
-    for (const fn of listeners) fn()
-    check('重新可见后再聚焦，会再打一次', refetched === 2, String(refetched))
-
-    dispose()
-    check('卸载后监听已移除', listeners.size === 0, String(listeners.size))
-    check('dispose 幂等（再调一次不炸）', (() => {
-      try { dispose(); return true } catch { return false }
-    })())
-
-    // 没有 addEventListener 的环境（SSR / 测试桩）不该炸。
-    check('无 addEventListener 的 target 返回空 disposer',
-      typeof T.m8FocusRefetch(null, () => {}) === 'function')
-  }
 }
 
 // ── 12. 不回归：别的模块的注册面没动 ──────────────────────────────────

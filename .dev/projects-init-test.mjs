@@ -206,12 +206,6 @@ function makeStore(options = {}) {
       }
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(createBody) })
     }
-    if (String(url).includes('/limbs/handoff-closeout')) {
-      return Promise.resolve({
-        ok: true, status: 200,
-        json: () => Promise.resolve({ ok: true, token: { ok: false, reason: '缺口令' }, preview: null }),
-      })
-    }
     if (String(url).includes('/limbs/handoff-project')) {
       return Promise.resolve({
         ok: true, status: 200,

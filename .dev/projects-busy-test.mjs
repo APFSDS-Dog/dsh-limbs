@@ -3,11 +3,10 @@
  *
  * 只验三件事，不重复验界面文案（那套在 `.dev/projects-design-test.mjs`）：
  *   ① 会话 running 时，两个收尾按钮都不可用，状态条说清楚为什么；
- *   ② 会话 idle 时，按钮按原有规则可点（有令牌 / 缺口令各自的 3-a 行为不变）；
+ *   ② 会话 idle 时，按钮按原有规则可点；
  *   ③ 读不到状态（hook 缺失 / 返回 null / 抛错）→ 降级为 idle，**不许把按钮全灰**；
  *   ④ running → idle 时同一页面重渲染就自动变亮（不需要重挂载）；
- *   ⑤ 非受管仍是 unmanaged，理由文案不变；
- *   ⑥ 缺口令时「收尾」仍能点开表单（3-a 没被破坏）。
+ *   ⑤ 非受管仍是 unmanaged，理由文案不变。
  *
  * 为什么需要这层：`state` 之前是硬编码 `'idle'`，`running` 分支写好了却永远进不去。
  * 真机后果不是「该灰没灰」，而是 agent 正在写账行时 UI 也能写 PROJECT_PROGRESS.md ——
@@ -208,7 +207,6 @@ const actsProps = (patch = {}) => ({
   state: 'idle',
   write: true,
   openable: true,
-  tokenReady: true,
   busy: false,
   lastCloseout: '11-30 21:04',
   onCloseout: noop,
@@ -248,23 +246,6 @@ const actsButtons = (view) => allByClass(view, 'btn')
     JSON.stringify(buttons.map((node) => node.props.disabled)))
   check('② idle：没有锁图标、没有「正在跑任务」',
     !textOf(view).includes('正在跑任务'), textOf(view).slice(0, 120))
-}
-{
-  const view = render(T.M8Acts, actsProps({ tokenReady: false }))
-  const buttons = actsButtons(view)
-  check('⑥ 缺口令 + idle：「收尾」仍可点（3-a 的「可以看」）',
-    buttons[0]?.props?.disabled !== true, String(buttons[0]?.props?.disabled))
-  check('⑥ 缺口令 + idle：「收尾并提交」仍置灰，理由写口令',
-    buttons[1]?.props?.disabled === true && String(buttons[1]?.props?.title ?? '').includes('口令'),
-    JSON.stringify({ off: buttons[1]?.props?.disabled, title: buttons[1]?.props?.title }))
-}
-{
-  const view = render(T.M8Acts, actsProps({ state: 'running', tokenReady: false }))
-  const buttons = actsButtons(view)
-  check('①⑥ 忙 + 缺口令：两个都灰（忙优先于口令，原因是冲突不是口令）',
-    buttons.every((node) => node.props.disabled === true)
-    && String(buttons[1]?.props?.title ?? '').includes('自动解锁'),
-    JSON.stringify(buttons.map((node) => [node.props.disabled, node.props.title])))
 }
 {
   const view = render(T.M8Acts, actsProps({ state: 'unmanaged' }))
@@ -316,18 +297,6 @@ function makeStore(options = {}) {
         }),
       })
     }
-    if (String(url).includes('/limbs/handoff-closeout')) {
-      return Promise.resolve({
-        ok: true, status: 200,
-        json: () => Promise.resolve({
-          ok: true, root: DETAIL_BODY.path, registered: true,
-          token: options.tokenOk === true
-            ? { ok: true, token: 'tok', sessionId: 's', expiresAt: Date.now() + 600000 }
-            : { ok: false, reason: '缺口令：本会话还没有口令' },
-          preview: { ok: true, id: 't-20261130-03', write: true, files: [] },
-        }),
-      })
-    }
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...DETAIL_BODY, ...(options.body ?? {}) }) })
   }
   const store = T.createProjectsStore({
@@ -340,7 +309,7 @@ function makeStore(options = {}) {
 
 {
   stateStore.delete(T.LimbsProjectDetailPage)
-  const store = makeStore({ tokenOk: true })
+  const store = makeStore()
   await store.openProject('D:\\Projects\\example-repo')
   await new Promise((resolve) => setTimeout(resolve, 0))
   const props = { store, state: store.getSnapshot(), pluginCtx: undefined, sessionRunning: true }
@@ -363,7 +332,7 @@ function makeStore(options = {}) {
 }
 {
   stateStore.delete(T.LimbsProjectDetailPage)
-  const store = makeStore({ tokenOk: true })
+  const store = makeStore()
   await store.openProject('D:\\Projects\\example-repo')
   await new Promise((resolve) => setTimeout(resolve, 0))
   const props = { store, state: store.getSnapshot(), pluginCtx: undefined, sessionRunning: true }
@@ -377,7 +346,7 @@ function makeStore(options = {}) {
 {
   // 降级：拿不到状态（不传 sessionRunning = 老调用方 / 读不到）→ 按空闲处理。
   stateStore.delete(T.LimbsProjectDetailPage)
-  const store = makeStore({ tokenOk: true })
+  const store = makeStore()
   await store.openProject('D:\\Projects\\example-repo')
   await new Promise((resolve) => setTimeout(resolve, 0))
   const view = render(T.LimbsProjectDetailPage, { store, state: store.getSnapshot(), pluginCtx: undefined })
@@ -389,7 +358,7 @@ function makeStore(options = {}) {
 {
   // ⑤ 非受管：running 也不该改口（受管优先）。
   stateStore.delete(T.LimbsProjectDetailPage)
-  const store = makeStore({ tokenOk: true })
+  const store = makeStore()
   await store.openProject('D:\\Projects\\example-repo')
   await new Promise((resolve) => setTimeout(resolve, 0))
   // 用渲染时的 state 覆盖成「非受管」（Host 的 hasProgress=false 是真路径，
@@ -415,7 +384,7 @@ log('== 一级页 / 二级页同一个组件')
 {
   stateStore.delete(T.LimbsProjectsPanel)
   stateStore.delete(T.LimbsProjectDetailPage)
-  const store = makeStore({ tokenOk: true })
+  const store = makeStore()
   await store.loadList()
   await store.openProject('D:\\Projects\\example-repo')
   await new Promise((resolve) => setTimeout(resolve, 0))

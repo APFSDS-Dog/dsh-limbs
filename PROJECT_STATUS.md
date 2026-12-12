@@ -5,7 +5,7 @@
 > 这个任务做了什么 → `Docs/devlog/`
 > 怎么跑起来 → `README.md`
 >
-> 最后核对：2026-12-09（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
+> 最后核对：2026-12-12（⚠️ 每次改动**逐项对照磁盘实际文件**，不凭记忆）
 
 ---
 
@@ -51,21 +51,21 @@
 > ⚠️ 本小节**是唯一允许写具体数字的地方** —— 因为它标了核对日期，是"**当时的事实**"，不是永久断言。
 > 每次核对**重写整节**，不要追加（追加必腐坏）。
 
-**核对日期：2026-12-09**
+**核对日期：2026-12-12**
 
 | 项 | 实测值 | 怎么核的 |
 |---|---|---|
-| JS 源文件 | `lib/` 平铺 17 个（+ `lib/model-management/1` 个 = 递归 18） | `Get-ChildItem lib -File` / `-Recurse -Filter *.js` |
-| JS 工具脚本 | `tools/` 2 个（`.mjs`：选择器渲染回归 + 收尾验收靶子） | `Get-ChildItem tools -Filter *.mjs` |
+| JS 源文件 | `lib/` 平铺 15 个（+ `lib/model-management/1` 个 = 递归 16） | `Get-ChildItem lib -File` / `-Recurse -Filter *.js` |
+| JS 工具脚本 | `tools/` 1 个（`.mjs`：选择器渲染回归） | `Get-ChildItem tools -Filter *.mjs` |
 | PowerShell 工具 | 15 个（真机操作 / 造临时靶子 / 诊断） | `Get-ChildItem tools -Filter *.ps1` |
 | Python 工具 | 1 个（`tools/compare.py`，并排对比图） | `Get-ChildItem tools -Filter *.py` |
 | 随包技能 | `assets/skills/` 4 个 `proj-*`（closeout / discussion / handoff / intake；模块九注册进 `ctx.skills`） | `Get-ChildItem assets\skills -Directory` |
 | 模型侧工具 | 6 个：`limbs_state` / `limbs_close` / `limbs_facts` / `limbs_edit` / `limbs_decide` / `limbs_render`（闸同一道 `write: true` + 权限档） | `lib/limbs-tools.js` 的 `applyLimbsTools().names` |
 | 文档数 | **不写死** —— 以 `check-docs.ps1` 的输出为准 | `pwsh -File ./check-docs.ps1` |
-| 文档自检 | **全绿，无跳过项**；ARCHITECTURE 覆盖 lib 源文件是真检查（新文件不登记会报红）；纯 PowerShell，不依赖 Python | 同上 —— 项数以脚本输出为准，不写死 |
+| 文档自检 | **以脚本输出为准**；ARCHITECTURE 覆盖 lib 源文件是真检查（新文件不登记会报红）；**账本指向的 devlog 还没 `git add` 时第 1 项会报红**（正常等提交状态）；纯 PowerShell，不依赖 Python | 同上 —— 项数以脚本输出为准，不写死 |
 | 依赖 / 插件 | 无自带依赖（`node_modules` 不进包）；**无 `peerDependencies`**（2026-12-09 删掉 Config schema 后清空，`@deepseek-ai/schemastery` 不再需要）；`react` / `cordis` 由宿主注入 | `package.json`（整份已无 `peerDependencies` / `peerDependenciesMeta`） |
 | 离线测试 | **不写死套数与条数** —— 以 `README.md` §开发 与各脚本输出为准；⚠️ closeout 一类要全权限才跑得完 | `$env:ELECTRON_RUN_AS_NODE='1'; & '<DSH exe>' .dev\<test>.mjs` |
-| /limbs/* 路由 | **八条**（档位 1 / 复盘 2 / 交接 5），三个桥位各登记各的 | `<DSH_HOME>/dsh-limbs/host-status.json`；`lib/*.js` 的 `…ROUTE` 常量 |
+| /limbs/* 路由 | **七条**（档位 1 / 复盘 2 / 交接 4），三个桥位各登记各的 | `<DSH_HOME>/dsh-limbs/host-status.json`；`lib/*.js` 的 `…ROUTE` 常量 |
 
 ---
 
@@ -77,7 +77,7 @@
 | 目录 | 装什么 | 不进 git？ |
 |---|---|---|
 | `Docs/` | 全部文档（含随包发布的插件文档） | — |
-| `lib/` | 全部源码：Host 半边 `host.js` · Client 半边 `client.js` · `model-management/` · 复盘报告落盘 `review-store.js` · 模块九技能注册 `skills.js` · 模块七交接 `handoff.js` · 模块八配置/收尾/新建 `handoff-config.js` / `handoff-closeout.js` / `handoff-actions.js` / `handoff-create.js` · HTTP 同源与令牌判据 `http-origin.js`（**全插件唯一一份**，五处路由都 import 它） · 三桥挂载诊断 `host-status.js` | — |
+| `lib/` | 全部源码：Host 半边 `host.js` · Client 半边 `client.js` · `model-management/` · **状态真源与投影**：`state.js`（`.dsh/limbs/state.json`）/ `render.js`（Markdown 投影）/ `migrate.js`（旧 Markdown 迁移）/ `recover.js`（投影前回收磁盘上多出来的账行）· 模型侧六个工具 `limbs-tools.js` · 热注入 `inject.js` · 复盘报告落盘 `review-store.js` · 模块九技能注册 `skills.js` · 模块七交接 `handoff.js` · 模块八配置/新建 `handoff-config.js` / `handoff-create.js` · HTTP 同源与令牌判据 `http-origin.js`（**全插件唯一一份**，四处路由都 import 它） · 三桥挂载诊断 `host-status.js` | — |
 | `assets/` | **随包发布的数据**：目前只有 `assets/skills/`（4 个 `proj-*` 技能的唯一源）。⚠️ 它**不是本项目文档**，由 `.dev/skills-test.mjs` 单独校验 | — |
 | `tools/` | 真机操作与回归脚本（PowerShell + mjs） | — |
 | `locale/` | 插件多语言 | — |

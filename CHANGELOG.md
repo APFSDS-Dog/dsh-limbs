@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 · 2026-12-12
+
+收口「窗口交接」写盘架构：删令牌、面板收尾改走 Agent 路、全局默认进真闸。
+
+### 删掉（决策 1+2）
+- 令牌机制整体删除：`issueHandoffToken` / `peekHandoffToken` / `consumeHandoffToken` / `requestHandoffToken` 与授权语判据，连同「口令」概念。写盘闸只剩一道：`.dsh/handoff.yaml` 的 `write: true` + 权限档。
+- 面板「直接写盘」链路删除：`lib/handoff-actions.js`、`lib/handoff-closeout.js` 两个文件、`/limbs/handoff-closeout` 路由、收尾表单。面板「收尾」按钮改为给当前会话 Agent 发「任务收尾」指令，由 Agent 调 `limbs_close`。
+- `commitHandoff`（四道闸）与旧工具注册体（`applyHandoffTools` / `dryRunCommit` / `lookupDevlog` / `searchLedger`）等死代码清空。
+
+### 改（决策 3）
+- 全局默认三级合并进真闸：新增 `readEffectiveHandoffConfig`（代码默认 → 全局 defaults.yaml → 项目 .dsh/handoff.yaml），界面显示与真写闸同一套口径，不再有「界面显示开、实际没开」。
+
+### 修复
+- 收尾表单补 `next` 输入（账行 next 不再恒为 `—`）。
+- 迁移标题正则对齐（「已定 / 状态快照 / 快照」不再静默丢数据）。
+- `limbs_render` 的 `migrate:true` 写真源补 write 闸。
+- `limbs_decide list` 在只读会话也能读。
+- 技能 frontmatter 去 BOM 正则修正；几处落盘失败清理临时文件。
+
 ## 0.2.0 · 2026-12-11
 
 首个可分发版本，把 v0.1.0 之后的模块与工具一并收进包里。

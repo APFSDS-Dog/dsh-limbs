@@ -153,7 +153,6 @@ function makeStore(options = {}) {
       token: 't',
       configPath: '/limbs/handoff-config',
       projectPath: '/limbs/handoff-project',
-      closeoutPath: '/limbs/handoff-closeout',
       sessionId: options.sessionId ?? '',
     },
     fetchImpl,
@@ -167,15 +166,9 @@ log('== 打开项目')
 const { store, calls } = makeStore()
 await store.openProject('D:\\Projects\\alpha')
 let state = store.getSnapshot()
-// 第 3 段：打开项目会多发一个**只读**的收尾预检（有没有口令、会写哪几个文件），
-// 方便界面决定两个收尾按钮点不点得亮。它不写盘、不跑闸。
 const detailCalls = calls.filter((call) => String(call.url).includes('/limbs/handoff-project'))
-const preflightCalls = calls.filter((call) => String(call.url).includes('/limbs/handoff-closeout'))
 check('打开项目只发一个详情 GET', detailCalls.length === 1 && detailCalls[0].method === 'GET',
   JSON.stringify(calls.map((call) => `${call.method} ${call.url}`)))
-check('打开项目只多发一个收尾预检 GET（只读）',
-  preflightCalls.length === 1 && preflightCalls[0].method === 'GET',
-  JSON.stringify(preflightCalls.map((call) => call.method)))
 check('GET 带 path 参数', String(detailCalls[0].url).startsWith('/limbs/handoff-project?path='),
   detailCalls[0].url)
 check('打开项目不发 PUT（只读）', !calls.some((call) => call.method === 'PUT'))
@@ -184,30 +177,7 @@ check('fileMap 收进快照', Array.isArray(state.fileMap?.layers), JSON.stringi
 check('项目级配置收进快照', state.detailConfig?.ledgerRecent === 4, JSON.stringify(state.detailConfig))
 check('逐项来源收进快照', state.detailSources?.write === 'project', JSON.stringify(state.detailSources))
 
-// ── 1b. 收尾请求要带 session（第 2 条补丁）────────────────────────────
-log('== 收尾请求带 session')
-{
-  const withSession = makeStore({ sessionId: 'session-abc-123' })
-  await withSession.store.openProject('D:\\Projects\\alpha')
-  const pre = withSession.calls.filter((call) => String(call.url).includes('/limbs/handoff-closeout'))
-  check('预检请求带 &session=session-abc-123',
-    pre.length === 1 && String(pre[0].url).includes('&session=session-abc-123'),
-    String(pre[0]?.url))
-
-  const withoutSession = makeStore()
-  await withoutSession.store.openProject('D:\\Projects\\alpha')
-  const bare = withoutSession.calls.filter((call) => String(call.url).includes('/limbs/handoff-closeout'))
-  check('桥接没给 sessionId 时不带 session（拿不到令牌只会缺口令）',
-    bare.length === 1 && !String(bare[0].url).includes('&session='),
-    String(bare[0]?.url))
-  // 页面挂载时会把 session 报给桥接（Host 拿 live 列表验过才回给你）。
-  const bridgeCalls = withSession.calls.filter((call) => String(call.url).includes('/limbs/handoff-bridge'))
-  check('页面把 session 报给桥接（?session=）',
-    bridgeCalls.length === 0 || bridgeCalls.every((call) => String(call.url).includes('?session=session-abc-123')),
-    JSON.stringify(bridgeCalls.map((call) => call.url)))
-}
-
-// ── 1c. setSessionHint：换会话会让桥接作废重取，但不发令牌 ──────────────
+// ── 1c. setSessionHint：换会话会让桥接作废重取 ──────────────────────
 log('== setSessionHint')
 {
   const s = makeStore()
@@ -219,13 +189,11 @@ log('== setSessionHint')
   check('换会话后重新问一次桥接', bridgeCalls.length === 1, JSON.stringify(s.calls.map((c) => c.url)))
   check('问的时候带上了新 session',
     String(bridgeCalls[0]?.url).includes('?session=session-xyz-9'), String(bridgeCalls[0]?.url))
-  check('重问桥接不等于发令牌（没有收尾 POST）',
-    !s.calls.some((call) => call.method === 'POST'), JSON.stringify(s.calls.map((c) => c.method)))
 }
 
-// ── 1d. index 注入的静态桥接没有 sessionId → 必须换一次 ────────────────
-// 真机踩到的坑：desktop 的 index 注入是 Host 启动时那份静态 payload，
-// 里面没有 sessionId；不换的话收尾请求永远不带 ?session= → 永远「缺口令」。
+// ── 1d. index 注入的静态桥接没有 sessionId → 换一次 ────────────────
+// desktop 的 index 注入是 Host 启动时那份静态 payload，里面没有 sessionId；
+// ensureBridge 会在需要时问一次 /limbs/handoff-bridge 补上。
 log('== 静态桥接缺 sessionId 时换一次')
 {
   const calls = []
@@ -237,14 +205,7 @@ log('== 静态桥接缺 sessionId 时换一次')
         json: () => Promise.resolve({
           ok: true, token: 'fresh', sessionId: 'session-from-host',
           configPath: '/limbs/handoff-config', projectPath: '/limbs/handoff-project',
-          closeoutPath: '/limbs/handoff-closeout',
         }),
-      })
-    }
-    if (String(url).includes('/limbs/handoff-closeout')) {
-      return Promise.resolve({
-        ok: true, status: 200,
-        json: () => Promise.resolve({ ok: true, token: { ok: false, reason: '缺口令：本会话还没有口令' }, preview: null }),
       })
     }
     return Promise.resolve({
@@ -264,17 +225,6 @@ log('== 静态桥接缺 sessionId 时换一次')
   check('静态桥接缺 sessionId → 问了一次桥接（带 ?session=）',
     bridged.length === 1 && String(bridged[0].url).includes('?session=session-page-1'),
     JSON.stringify(calls.map((c) => c.url)))
-
-  calls.length = 0
-  await s.openProject('D:\\Projects\\alpha')
-  // openProject 里的预检是 fire-and-forget，等一轮微任务再读快照。
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  const pre = calls.filter((call) => String(call.url).includes('/limbs/handoff-closeout'))
-  check('收尾预检带上了 Host 回的 session',
-    pre.length === 1 && String(pre[0].url).includes('&session=session-from-host'),
-    String(pre[0]?.url))
-  check('换来的令牌是新的（不是注入的那份旧 token）',
-    s.getSnapshot().closeoutPre?.token?.ok === false, JSON.stringify(s.getSnapshot().closeoutPre?.token))
 }
 
 // ── 2. [看]：单文件正文 ────────────────────────────────────────────────

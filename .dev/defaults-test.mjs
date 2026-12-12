@@ -22,6 +22,7 @@ import {
   globalHandoffConfigFile,
   parseHandoffYaml,
   readGlobalHandoffConfig,
+  readEffectiveHandoffConfig,
   renderGlobalHandoffYaml,
   resolveDshHome,
   writeGlobalHandoffConfig,
@@ -229,6 +230,25 @@ try {
       JSON.stringify(effective.effective))
     check('带三层落点', typeof effective.paths.global === 'string'
       && typeof effective.paths.project === 'string', JSON.stringify(effective.paths))
+  }
+
+  // ── 8b. 真闸也用三级合并（readEffectiveHandoffConfig）────────────────
+  log('== 8b. 真闸三级合并')
+  {
+    const project = await tempDir('dsh-limbs-proj-effective-')
+    await mkdir(join(project, '.dsh'), { recursive: true })
+    // 项目不写 write → 继承全局（此时全局 write=true，见第 8 段）
+    const eff = await readEffectiveHandoffConfig(project, ctx)
+    check('全局 write:true 进真闸（项目没写 write）', eff.config.write === true, JSON.stringify(eff.config))
+    check('来源标 global', eff.sources.write === 'global', JSON.stringify(eff.sources))
+    // 项目显式写 write:false → 覆盖全局
+    await writeFile(join(project, '.dsh', 'handoff.yaml'), 'write: false\n', 'utf8')
+    const eff2 = await readEffectiveHandoffConfig(project, ctx)
+    check('项目 write:false 优先于全局', eff2.config.write === false, JSON.stringify(eff2.config))
+    check('来源标 project', eff2.sources.write === 'project', JSON.stringify(eff2.sources))
+    // 不传 ctx → 退化成只读项目级（等价 readHandoffConfig）
+    const noCtx = await readEffectiveHandoffConfig(project, undefined)
+    check('不传 ctx 时只看项目级', noCtx.config.write === false, JSON.stringify(noCtx.config))
   }
 
   // ── 9. 重启仍生效（重新读盘）────────────────────────────────────────

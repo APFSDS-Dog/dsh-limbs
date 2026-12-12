@@ -2,6 +2,8 @@
 
 **DSH 的模型选择器增强**：把 composer 里朴素的模型下拉换成可搜索、双栏、键盘可用的抽屉，另附模型管理页与对话结束后的 token 复盘报告。模型数据来自 DSH 官方目录与原生事件流 —— 不联网、不自建清单。
 
+> 此外还内置一套**窗口交接收尾框架**（`limbs_state` / `limbs_close` 等六个模型侧工具 + 项目面板 + 热注入）：以 `.dsh/limbs/state.json` 为唯一真源，自动维护项目账本 / 待拍板 / 任务 / 实测快照，投影成 `PROJECT_PROGRESS.md` / `PROJECT_STATUS.md`。细节见下文「数据与隐私」里的收尾框架条目。
+
 ![MIT](https://img.shields.io/badge/license-MIT-blue)
 
 | 模型选择器 | 模型管理 | 复盘报告 |
@@ -264,8 +266,8 @@ backdrop-filter: var(--dsw-menu-backdrop-filter);
 - **收尾框架**：真源是 `<项目根>/.dsh/limbs/state.json`（插件自己读写，**不进 git**）；`PROJECT_PROGRESS.md` / `PROJECT_STATUS.md` / `Docs/devlog/*.md` 是它的**投影**，跟着状态自动重建。
   模型侧六个工具：`limbs_state`（读）、`limbs_close`（收尾）、`limbs_facts`（实测快照）、`limbs_edit`（人写小节/前言正文）、`limbs_decide`（决策）、`limbs_render`（重建投影）。
   热注入从状态里取四段（任务账 / 待拍板 / 事实快照 / 上次遗留），**不解析 Markdown**，所以改标题不会让它失效。
-  面板侧收尾仍走老的四道闸（令牌 / 权限档 / 配置 / 自检）；两条路写同一批文件，由 `lib/recover.js` 在投影前回收磁盘上多出来的账行，**互不覆盖**。
-  写盘只认一个开关：项目里 `.dsh/handoff.yaml` 写 `write: true`（模型侧）或项目主说过「任务收尾」拿到令牌（面板侧）。
+  面板「收尾」按钮 = 给当前会话的 Agent 发「任务收尾」指令，由 Agent 调 `limbs_close` 写盘（面板不再直接写盘）；`lib/recover.js` 在投影前回收磁盘上多出来的账行 / devlog（只增不删、state 赢），兜住「人手补一行账」这类情况。
+  写盘只认 `write: true` + 权限档：项目里 `.dsh/handoff.yaml` 写 `write: true`，且权限档不是 `read-only`；缺一即只回显不落盘。
   工作树 / 新 clone 补桩：`.dsh/handoff.yaml` 故意不入库（入库 = 默认允许真写），所以新树里没有它；把 `.dsh/handoff.yaml.template` 复制成 `.dsh/handoff.yaml`，再把 `write` 改成 `true` 即可（模板跟着分支 / 工作树走）。
 
 ## 已知限制
@@ -292,7 +294,7 @@ lib/recover.js      # 回收：磁盘上多出来的账行 / devlog 收进真源
 lib/inject.js       # 热注入：从 state 取四段 + 插件规则段
 lib/limbs-tools.js  # 六个工具的执行体（state / close / facts / edit / decide / render）
 lib/review-store.js # 复盘报告落盘 / 读回 / 清理
-lib/handoff.js      # 收尾老路：令牌 / 权限档 / 四道闸（面板那条路还在用）
+lib/handoff.js      # 交接：账表解析 / 配置读写 / 热层组装 / 权限档
 lib/handoff-config.js # 项目管理配置接口（/limbs/handoff-config + /limbs/handoff-project）
 lib/client.js       # Client 半侧：座位注册 + 双栏抽屉 + 模型管理页 + 项目管理页 + 全部 CSS
 lib/model-management/levels.js  # 模型档位单一真源 + 旧配置映射
@@ -322,20 +324,18 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\model-management-test.mjs     # 模块二档位
 & '<DSH 可执行文件>' .dev\open-settings-test.mjs        # 设置跳转回归
 & '<DSH 可执行文件>' .dev\ui-shell-test.mjs             # 模块三 UI 回归
-& '<DSH 可执行文件>' .dev\handoff-test.mjs              # 模块七（含打印拼装文本与 dry-run 报告、令牌五条）
+& '<DSH 可执行文件>' .dev\handoff-test.mjs              # 模块七（账表解析 / 配置读写 / 热层组装 / 权限档）
 & '<DSH 可执行文件>' .dev\handoff-config-test.mjs       # 模块八段 1：inject 开关 + 配置接口
 & '<DSH 可执行文件>' .dev\projects-ui-test.mjs          # 模块八段 2：右栏 tab + 一级页
 & '<DSH 可执行文件>' .dev\host-bridge-test.mjs        # Host 三桥挂载（webServer 迟到 / 缺席 / 重复）
-& '<DSH 可执行文件>' .dev\projects-detail-test.mjs      # 模块八段 3：二级页 + 收尾 session 传递
-& '<DSH 可执行文件>' .dev\projects-design-test.mjs      # 模块八：设计稿文案逐条比对 + 收尾表单
+& '<DSH 可执行文件>' .dev\projects-detail-test.mjs      # 模块八段 3：二级页
+& '<DSH 可执行文件>' .dev\projects-design-test.mjs      # 模块八：设计稿文案逐条比对
 & '<DSH 可执行文件>' .dev\projects-busy-test.mjs        # 模块八：收尾按钮忙闲（会话 running 置灰 / 读不到降级为 idle）
 & '<DSH 可执行文件>' .dev\projects-open-test.mjs        # 模块八：「登记新工作区」（选目录 → 确认 → 登记 → 刷新；零写盘 / 取消不算失败 / 工作区增减自动同步）
 & '<DSH 可执行文件>' .dev\handoff-create-test.mjs        # 模块八：「新建项目」+ 初始化（补缺不覆盖 / 逐层回滚 / 令牌同源双闸 / 勾选子集 / seed 补第一行账 / files 白名单覆盖 lib）
 & '<DSH 可执行文件>' .dev\projects-init-test.mjs         # 模块八：Q12 三个初始化入口（账表空态 seed / 非受管一键初始化 / 手动勾选清单）
 & '<DSH 可执行文件>' .dev\projects-sections-test.mjs     # 模块八：一级页分区（受管 / 非受管 / 默认工作区）+ 起名框 / 管理 / 取消管理 / 真删除
-& '<DSH 可执行文件>' .dev\closeout-test.mjs             # 模块八收尾：四道闸 / 账本日期 / sessionId 不是授权
-& '<DSH 可执行文件>' .dev\closeout-failure-test.mjs      # 收尾**失败路径**：自检起不来 / 账表缺失 / 空账表 —— 都要回滚且不抛
-& '<DSH 可执行文件>' .dev\http-origin-test.mjs           # /limbs/* 的闸门：同源判据五处一致 + 令牌判据 + 两道闸互不替代
+& '<DSH 可执行文件>' .dev\http-origin-test.mjs           # /limbs/* 的闸门：同源判据四处一致 + 令牌判据 + 两道闸互不替代
 & '<DSH 可执行文件>' .dev\defaults-test.mjs             # 模块八全局默认层：原子写 / 坏值 / 三层来源
 & '<DSH 可执行文件>' .dev\skills-test.mjs              # 模块九：proj-* 技能的 frontmatter / rank / 打包白名单
 & '<DSH 可执行文件>' .dev\state-model-test.mjs          # 状态模型：原子写 / 坏输入回退 / 布局保真 / 历史档案原样输出
@@ -344,26 +344,15 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\limbs-decide-test.mjs         # limbs_decide：ask / lock / reopen / list + 编号不撞
 & '<DSH 可执行文件>' .dev\limbs-facts-test.mjs          # limbs_facts：闸 / 整节替换 / 参数校验 / 纯面板项目
 & '<DSH 可执行文件>' .dev\write-lock-test.mjs           # Q25：进程内写盘互斥（并发两笔收尾不互相覆盖 / 失败不阻断）
-& '<DSH 可执行文件>' .dev\two-write-paths-test.mjs      # 两条写盘路：面板写的账不能被投影冲掉
-& '<DSH 可执行文件>' .dev\panel-adapt-test.mjs          # 面板收尾端到端：真走四道闸 → 投影后账行还在
-& '<DSH 可执行文件>' .dev\panel-only-test.mjs           # 纯面板用户：从不调 limbs_*，注入里也要看得到账本
 & '<DSH 可执行文件>' .dev\regress-20261208-test.mjs     # 2026-12-08 体检回归：updatedAt / 非法 id / 竖线转义 / 手写小节保留
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 
 > 条数以每套脚本自己的输出为准（`passed, 0 failed`），**不在文档里写死** —— 加了断言就会过期。
 
-**验收收尾链路要打临时靶子，别用真账本**（2026-11-29 的教训：拿真仓库当真靶子，
-验完账本里多了一条空壳账行）：
-
-```pwsh
-& '<DSH 可执行文件>' tools\accept-closeout.mjs            # 造临时受管项目 → 跑完整收尾 → 摊结果 → 删掉
-& '<DSH 可执行文件>' tools\accept-closeout.mjs --keep      # 留着临时目录自己看
-$p = pwsh -File tools\temp-managed-project.ps1           # 只造靶子（自己驱动时用）
-```
-
-`accept-closeout.mjs` 最后有一段「真账本一个字没动」的对照断言：跑之前读快照，
-跑完再读一次比对，连 `git status --porcelain` 也要一致。**没有这段，就只是"看起来没动"。**
+**验收收尾链路走 Agent 路**：面板点「收尾」会给当前会话的 Agent 发一条「任务收尾」指令，
+由 Agent 调 `limbs_close` 写账本（`write:true` + 权限档两道闸）。没有独立的「面板直接写盘」验收脚本；
+要造临时靶子自测，仍可用 `pwsh -File tools\temp-managed-project.ps1`。
 
 真机复查（**只读**、重启 DSH 后跑）：
 

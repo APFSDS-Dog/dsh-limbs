@@ -18,7 +18,6 @@ import { fileURLToPath } from 'node:url'
 
 import {
   DEFAULT_HANDOFF_CONFIG,
-  createHandoffAssembler,
   parseHandoffYaml,
   readHandoffConfig,
   resolveHandoffConfig,
@@ -29,7 +28,6 @@ import {
   HANDOFF_BRIDGE_GLOBAL,
   HANDOFF_CONFIG_KEYS,
   HANDOFF_CONFIG_ROUTE,
-  HANDOFF_CLOSEOUT_ROUTE,
   HANDOFF_PROJECT_ROUTE,
   createHandoffConfigBridge,
   isMapPath,
@@ -143,103 +141,6 @@ try {
     resolveHandoffConfig({ inject: 'off' }).config.inject === true
     && resolveHandoffConfig({ inject: 'off' }).warnings.some(w => w.includes('inject')),
     JSON.stringify(resolveHandoffConfig({ inject: 'off' }).warnings))
-
-  // ═══════════════════════════════════════════════════════════════════════
-  log('== 2. inject=false 时 assemble 不再注入')
-  // ═══════════════════════════════════════════════════════════════════════
-  const offProject = await makeProject('dsh-limbs-m8-off-', { config: 'inject: false\n' })
-  {
-    const { listener, stats } = createHandoffAssembler()
-    const prepended = []
-    const agent = {
-      session: { header: { cwd: offProject } },
-      inbox: { prepend: (target, message) => prepended.push({ target, message }) },
-    }
-    const userMessage = { id: 'm-user', role: 'user', content: [{ type: 'text', text: '开工' }] }
-    const decision = await listener(
-      { agent, messages: [userMessage], step: 1, signal: undefined },
-      async () => ({ kind: 'enter', messages: [userMessage] }),
-    )
-    check('inject=false → decision 原样返回', decision.kind === 'enter' && decision.messages.length === 1,
-      JSON.stringify(decision.messages.map(m => m.id ?? 'injected')))
-    check('inject=false → 没有注入消息', !decision.messages.some(m => m.id !== 'm-user'))
-    check('inject=false → 计入 skipped（不是 injected）', stats.skipped === 1 && stats.injected === 0,
-      JSON.stringify(stats))
-    check('inject=false → inbox 也没被塞', prepended.length === 0, JSON.stringify(prepended.length))
-  }
-  check('inject=false 时读配置确实是 false', (await readHandoffConfig(offProject)).config.inject === false)
-
-  // 反向对照：同一套假工程，配置改成 inject: true 就必须注入
-  await writeFile(join(offProject, '.dsh', 'handoff.yaml'), 'inject: true\n', 'utf8')
-  {
-    const { listener, stats } = createHandoffAssembler()
-    const agent = { session: { header: { cwd: offProject } }, inbox: { prepend: () => {} } }
-    const userMessage = { id: 'm-user', role: 'user', content: [{ type: 'text', text: '开工' }] }
-    const decision = await listener(
-      { agent, messages: [userMessage], step: 1, signal: undefined },
-      async () => ({ kind: 'enter', messages: [userMessage] }),
-    )
-    check('inject=true（反向对照）→ 注入在提问之后',
-      decision.messages.length === 2 && decision.messages[1].id !== 'm-user'
-      && decision.messages[1].content[0].text.includes('热层注入'),
-      JSON.stringify(decision.messages.map(m => m.id ?? 'injected')))
-    check('inject=true → 计入 injected', stats.injected === 1, JSON.stringify(stats))
-  }
-
-  // 缺配置 = **零注入**（2026-11-27 修 1c：判据从「inject」扩成「配置存在 && inject」）
-  //
-  // 旧行为是「缺配置落回默认 inject:true，于是照常注入」——那会让空目录也收到一份
-  // 「账表为空 / 无待拍板」的骨架（A/B 两样本字节级相同，259 字）。注入是给「本项目」
-  // 用的，没声明过自己的目录不该被猜成项目。
-  {
-    const bare = await makeProject('dsh-limbs-m8-nocfg-')
-    const configRead = await readHandoffConfig(bare)
-    check('缺 .dsh/handoff.yaml 时 config.inject 仍是默认 true（默认值本身没变）',
-      configRead.config.inject === true)
-    check('缺 .dsh/handoff.yaml 时 readHandoffConfig 报 exists=false', configRead.exists === false,
-      JSON.stringify({ exists: configRead.exists }))
-    check('缺文件时因为没有配置项，found 也是 false', configRead.found === false)
-
-    const { listener, stats } = createHandoffAssembler()
-    const agent = { session: { header: { cwd: bare } }, inbox: { prepend: () => {} } }
-    const userMessage = { id: 'm-user', role: 'user', content: [{ type: 'text', text: '开工' }] }
-    const decision = await listener(
-      { agent, messages: [userMessage], step: 1, signal: undefined },
-      async () => ({ kind: 'enter', messages: [userMessage] }),
-    )
-    check('无配置文件 → 一个字都不注入', decision.messages.length === 1
-      && decision.messages[0].id === 'm-user',
-      JSON.stringify(decision.messages.map(m => m.id ?? 'injected')))
-    check('无配置文件 → 计入 skipped（不是 injected）', stats.skipped === 1 && stats.injected === 0,
-      JSON.stringify(stats))
-
-    // 空目录（连 PROJECT_PROGRESS.md 都没有）：更不该注入什么骨架。
-    const emptyDir = await tempDir('dsh-limbs-m8-empty-')
-    const emptyAssembler = createHandoffAssembler()
-    const emptyAgent = { session: { header: { cwd: emptyDir } }, inbox: { prepend: () => {} } }
-    const emptyDecision = await emptyAssembler.listener(
-      { agent: emptyAgent, messages: [userMessage], step: 1, signal: undefined },
-      async () => ({ kind: 'enter', messages: [userMessage] }),
-    )
-    check('空目录（无项目任何文件）→ 零注入', emptyDecision.messages.length === 1
-      && emptyAssembler.stats.skipped === 1, JSON.stringify(emptyAssembler.stats))
-
-    // 只有注释、零配置项的文件：**声明过自己**，生效值全默认（含 inject=true）→ 要注入。
-    const commentOnly = await makeProject('dsh-limbs-m8-commentonly-', { config: '# 只是注释\n' })
-    const commentRead = await readHandoffConfig(commentOnly)
-    check('只有注释的配置：exists=true 但 found=false',
-      commentRead.exists === true && commentRead.found === false,
-      JSON.stringify({ exists: commentRead.exists, found: commentRead.found }))
-    const commentAssembler = createHandoffAssembler()
-    const commentAgent = { session: { header: { cwd: commentOnly } }, inbox: { prepend: () => {} } }
-    const commentDecision = await commentAssembler.listener(
-      { agent: commentAgent, messages: [userMessage], step: 1, signal: undefined },
-      async () => ({ kind: 'enter', messages: [userMessage] }),
-    )
-    check('声明过自己（文件在）且默认 inject=true → 注入一次',
-      commentDecision.messages.length === 2 && commentAssembler.stats.injected === 1,
-      JSON.stringify(commentAssembler.stats))
-  }
 
   // ═══════════════════════════════════════════════════════════════════════
   log('== 3. 项目级 YAML 只写覆盖项')
@@ -620,16 +521,16 @@ try {
       JSON.stringify({ status: ok.status, hasToken: typeof body.token === 'string' }))
     check('引导只回令牌 / 路由名 / 会话 id，不带项目数据',
       JSON.stringify(Object.keys(body).sort())
-        === JSON.stringify(['closeoutPath', 'configPath', 'createPath', 'ok', 'projectPath', 'sessionId', 'token']),
+        === JSON.stringify(['configPath', 'createPath', 'ok', 'projectPath', 'sessionId', 'token']),
       JSON.stringify(Object.keys(body)))
     // sessionId 是**定位**不是**授权**：没有它页面拿不到按会话记账的令牌，
     // 有了它也变不出令牌（见下面「不发令牌」那几条）。
     check('引导带 sessionId 字段（值为 null 或串）',
       body.sessionId === null || typeof body.sessionId === 'string',
       JSON.stringify(body.sessionId))
-    check('引导回的路径就是三条接口',
-      body.configPath === HANDOFF_CONFIG_ROUTE && body.projectPath === HANDOFF_PROJECT_ROUTE
-      && body.closeoutPath === HANDOFF_CLOSEOUT_ROUTE, JSON.stringify(body))
+    check('引导回的路径就是 config / project',
+      body.configPath === HANDOFF_CONFIG_ROUTE && body.projectPath === HANDOFF_PROJECT_ROUTE,
+      JSON.stringify(body))
 
     const cross = await serveHandoffBridge(
       requestFor(HANDOFF_BRIDGE_ROUTE, { origin: 'http://evil.example' }),

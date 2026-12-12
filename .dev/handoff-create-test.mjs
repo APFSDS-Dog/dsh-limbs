@@ -431,10 +431,9 @@ log('== source hygiene')
 // ── 6. 打包白名单：`files` 必须覆盖 lib/ 下每一个 .js ─────────────────────
 log('== package whitelist')
 {
-  // ⚠️ 这条是 2026-12-01 现查出来的真缺陷：`handoff-closeout.js` 与
-  // `handoff-actions.js` 早就存在、`host.js` 也 import 它们，但 `files` 白名单里
-  // **一直没有**这两个 —— 发出去的包里没有它们，装到别人机器上 host 半边会直接
-  // 加载失败。本地 `link:` 安装看不出来（读的是源码目录），只有真发包才炸。
+  // ⚠️ 这条是 2026-12-01 现查出来的真缺陷：新加的文件没进 `files` 白名单，
+  // 发出去的包里没有它，装到别人机器上 host 半边会直接加载失败。
+  // 本地 `link:` 安装看不出来（读的是源码目录），只有真发包才炸。
   const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'))
   const listed = new Set(pkg.files ?? [])
   const libDir = join(here, '..', 'lib')
@@ -452,8 +451,6 @@ log('== package whitelist')
   check('lib/ 下每个 .js 都在 package.json 的 files 里（漏一个 → 装到别人机器上就炸）',
     uncovered.length === 0, JSON.stringify(uncovered))
   check('handoff-create.js 本身在包里', listed.has('lib/handoff-create.js'))
-  check('handoff-closeout.js 在包里（曾漏过）', listed.has('lib/handoff-closeout.js'))
-  check('handoff-actions.js 在包里（曾漏过）', listed.has('lib/handoff-actions.js'))
 }
 
 // ── 3b. 非空目录容错（2026-12-01 项目主要求） ───────────────────────────
