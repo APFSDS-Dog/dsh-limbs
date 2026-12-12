@@ -185,6 +185,55 @@ log('== 6. 插件规则路径只有一处字面量（单一数据源）')
 }
 
 // ═══════════════════════════════════════════════════════════════════════
+log('== 7. 读请求体超限 → 413（不许冒成 500）')
+// ═══════════════════════════════════════════════════════════════════════
+// 2026-12-12 加固：三个 nodeHandler 原来各写一份 readRequestBody，超限时
+// `request.destroy()` + reject → 兜底 catch 回 500。destroy 还会拆掉 socket，
+// 客户端连 413 都收不到（实测只剩 TypeError: fetch failed）。现共用一份实现，
+// 超限只 reject 一个可识别错误，连接继续读完再回 413。
+{
+  const http = await import('node:http')
+  const { readNodeRequestBody, isBodyTooLarge } = await import('../lib/http-origin.js')
+  const server = http.createServer((req, res) => {
+    readNodeRequestBody(req, 32)
+      .then((text) => { res.writeHead(200); res.end(text) })
+      .catch((error) => {
+        res.writeHead(isBodyTooLarge(error) ? 413 : 500, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ ok: false, code: 'body', message: String(error?.message ?? '') }))
+      })
+  })
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  const port = server.address().port
+  try {
+    const small = await fetch(`http://127.0.0.1:${port}/`, { method: 'PUT', body: 'hello' })
+    check('小请求体照常读出', small.status === 200 && (await small.text()) === 'hello', String(small.status))
+    const big = await fetch(`http://127.0.0.1:${port}/`, { method: 'PUT', body: 'x'.repeat(5000) })
+    const bigBody = await big.json().catch(() => ({}))
+    check('超限 → 413（不是 500）', big.status === 413, String(big.status))
+    check('413 带可读原因（体过大）', String(bigBody.message ?? '').includes('体过大'), JSON.stringify(bigBody))
+  } finally {
+    await new Promise((resolve) => { server.close(resolve) })
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+log('== 8. 对外错误不带绝对路径（Host 日志留全量）')
+// ═══════════════════════════════════════════════════════════════════════
+{
+  const { publicErrorText, pathFreeText } = await import('../lib/http-origin.js')
+  const errnoError = Object.assign(
+    new Error("EACCES: permission denied, open 'C:\\Users\\someone\\proj\\.dsh\\handoff.yaml'"),
+    { code: 'EACCES', path: 'C:\\Users\\someone\\proj\\.dsh\\handoff.yaml' },
+  )
+  const text = publicErrorText(errnoError)
+  check('对外错误 = errno code + 文件名', text === 'EACCES · handoff.yaml', text)
+  check('对外错误不含盘符 / 用户名', !/[A-Za-z]:[\\/]/.test(text) && !text.includes('Users'), text)
+  const stripped = pathFreeText('写不进 C:\\Users\\someone\\proj\\PROJECT_STATUS.md（EACCES）')
+  check('脱敏保留文件名与原因', stripped.includes('PROJECT_STATUS.md') && stripped.includes('EACCES'),
+    stripped)
+}
+
+// ═══════════════════════════════════════════════════════════════════════
 log('')
 log(`${passed} passed, ${failed} failed`)
 process.exitCode = failed === 0 ? 0 : 1

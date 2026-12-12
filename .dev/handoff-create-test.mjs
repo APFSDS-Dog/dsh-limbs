@@ -415,7 +415,12 @@ log('== source hygiene')
   check('桩里点名了它守的东西（devlog）',
     /check-docs\.ps1[\s\S]{0,4000}?devlog/.test(source))
   check('令牌闸有（写盘路由不能是 CSRF 缺口）',
-    source.includes('TOKEN_HEADER') && source.includes('request.headers.get(TOKEN_HEADER)'))
+    // 2026-12-12：判据收拢到 `http-origin.js` 的 `tokenMatches`（全插件一份）。
+    // 这条断言的用意不变 —— 写盘路由必须过令牌闸；判法从「内联比较字符串」
+    // 改成「调共用判据，且不再留内联副本」，否则改一处漏别处的老问题会回来。
+    source.includes('tokenMatches')
+    && source.includes("from './http-origin.js'")
+    && !source.includes('request.headers.get(TOKEN_HEADER)'))
   check('有同源校验', source.includes('isSameOrigin'))
   check('回滚只删空目录（rmdir 而不是 rm -rf）',
     source.includes('rmdir') && !source.includes('rmSync'))
@@ -717,6 +722,57 @@ log('== route: mode & files')
     JSON.stringify(urlModeBody))
   check('于是它按 create 补了模板里缺的那两份',
     existsSync(join(target2, HANDOFF_CONFIG_PATH)), '没写 .dsh/handoff.yaml')
+}
+
+// ── 10. 边界：非空目录不写「行为性文件」（2026-12-12 体检收紧）──────────
+log('== boundary: behavioral files in non-empty dir')
+{
+  // 空目录：全套照写（含 .gitignore 与 check-docs.ps1）
+  const emptyDir = join(freshParent('b1'), 'empty')
+  mkdirSync(emptyDir, { recursive: true })
+  const emptyPre = await preflightCreate(emptyDir, { now: NOW })
+  check('空目录不跳行为性文件', (emptyPre.behavioralSkipped ?? []).length === 0,
+    JSON.stringify(emptyPre.behavioralSkipped))
+  const emptyMade = await createProject(emptyDir, { now: NOW })
+  check('空目录写了 check-docs.ps1',
+    emptyMade.created === true && existsSync(join(emptyDir, 'check-docs.ps1')))
+
+  // 非空目录（有外来文件）：Q13 容错保留，但行为性文件跳过
+  const foreignDir = join(freshParent('b2'), 'foreign')
+  mkdirSync(foreignDir, { recursive: true })
+  writeFileSync(join(foreignDir, 'other.txt'), '别人的东西\n', 'utf8')
+  const foreignPre = await preflightCreate(foreignDir, { now: NOW })
+  check('非空目录预检仍通过（Q13 容错）', foreignPre.ok === true,
+    JSON.stringify(foreignPre).slice(0, 200))
+  check('预检报出行为性跳过', JSON.stringify(foreignPre.behavioralSkipped ?? [])
+    === JSON.stringify(['.gitignore', 'check-docs.ps1']), JSON.stringify(foreignPre.behavioralSkipped))
+  check('跳过项进了 skipped 清单',
+    (foreignPre.skipped ?? []).some((item) => item.path === 'check-docs.ps1'),
+    JSON.stringify(foreignPre.skipped))
+  const foreignMade = await createProject(foreignDir, { now: NOW })
+  check('非空目录仍能补契约文件', foreignMade.created === true,
+    JSON.stringify(foreignMade).slice(0, 200))
+  check('没写 .gitignore', !existsSync(join(foreignDir, '.gitignore')))
+  check('没写 check-docs.ps1', !existsSync(join(foreignDir, 'check-docs.ps1')))
+  check('账本补上了', existsSync(join(foreignDir, 'PROJECT_PROGRESS.md')))
+  check('handoff.yaml 补上了', existsSync(join(foreignDir, HANDOFF_CONFIG_PATH)))
+  check('外来文件原样还在',
+    readFileSync(join(foreignDir, 'other.txt'), 'utf8') === '别人的东西\n')
+
+  // 只有 .git 的空仓库 → 视为空目录（不该因为 git init 过就被拦）
+  const gitOnly = join(freshParent('b3'), 'gitonly')
+  mkdirSync(join(gitOnly, '.git'), { recursive: true })
+  const gitPre = await preflightCreate(gitOnly, { now: NOW })
+  check('.git 不算外来文件',
+    gitPre.ok === true && (gitPre.behavioralSkipped ?? []).length === 0,
+    JSON.stringify(gitPre.behavioralSkipped))
+
+  // 显式勾选 .gitignore 也绕不过：非空目录一律不写行为性文件
+  const pickedDir = join(freshParent('b4'), 'picked')
+  mkdirSync(pickedDir, { recursive: true })
+  writeFileSync(join(pickedDir, 'x.txt'), 'x', 'utf8')
+  await createProject(pickedDir, { now: NOW, files: ['PROJECT_PROGRESS.md', '.gitignore'] })
+  check('勾选也绕不过行为性跳过', !existsSync(join(pickedDir, '.gitignore')))
 }
 
 log('== summary')

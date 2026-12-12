@@ -29,6 +29,7 @@ import {
   upsertTask,
   nextTaskId,
   isoDate,
+  isSafeDevlogFileName,
 } from '../lib/state.js'
 import { renderAll, renderProgress, renderStatus, renderDevlog, devlogSummary, devlogFileName, rawProjectionPaths, splitSections } from '../lib/render.js'
 import { migrateFromLegacy, parseLegacyPending, parseLegacyLocked, parseLegacyLedger, parseLegacyStatus, buildLayout, parseLegacyDevlog } from '../lib/migrate.js'
@@ -444,6 +445,21 @@ try {
     check('空标题抛错', (() => { try { devlogSummary(''); return false } catch { return true } })())
     check('带 file 时原样返回', devlogFileName('t-1', 'x', 'given.md') === 'given.md')
     check('不带 file 时按标题生成', devlogFileName('t-20261207-01', '测试') === 't-20261207-01_测试.md')
+  }
+
+  // ── 十、devlog 文件名闸门（唯一一道防「投影写出项目外」的闸门）
+  console.log('=== 十、devlog 文件名闸门 ===')
+  {
+    check('正常名放行', isSafeDevlogFileName('t-20260101-01_标题.md') === true)
+    check('纯中文名放行', isSafeDevlogFileName('中文.md') === true)
+    check('`../` 穿越被挡', isSafeDevlogFileName('../evil.md') === false)
+    check('正斜杠被挡', isSafeDevlogFileName('a/b.md') === false)
+    check('反斜杠被挡', isSafeDevlogFileName('a\\b.md') === false)
+    check('点开头（含 . / ..）被挡', isSafeDevlogFileName('.hidden.md') === false)
+    check('非 .md 被挡', isSafeDevlogFileName('x.txt') === false)
+    check('空串被挡', isSafeDevlogFileName('') === false)
+    check('NUL 控制字符被挡', isSafeDevlogFileName('a\u0000b.md') === false)
+    check('非字符串被挡', isSafeDevlogFileName(null) === false && isSafeDevlogFileName(undefined) === false)
   }
 } finally {
   await cleanup()

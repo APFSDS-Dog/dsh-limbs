@@ -1,0 +1,46 @@
+# CI —— 离线测试 + 文档自检
+#
+# 两个 job 都跑在 windows-latest：
+#   · 离线测试：一条命令跑完 .dev/ 下所有 *-test.mjs（清单由目录扫描决定，
+#     不再手敲，免得像 template-check-stub-test.mjs 那样被漏掉）。
+#   · 文档自检：check-docs.ps1 守账本存档入库 / 源文件登记 / 投影一致 / 发布包完整。
+#
+# 为什么跳过 review-home-smoke：那个脚本要求本机真实 DSH_HOME，并且会真的往
+# <DSH_HOME>/dsh-limbs/reviews/ 写文件再删。CI 里没有这个目录、也不该碰 runner 的
+# 家目录，所以 run-all.mjs 默认把它排除（本机要跑加 --include-smoke）。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  offline-tests:
+    name: 离线测试
+    runs-on: windows-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 跑全部离线测试
+        run: node .dev/run-all.mjs
+
+  docs-check:
+    name: 文档自检
+    runs-on: windows-latest
+    steps:
+      # 默认 checkout 出来就是已跟踪状态，check-docs 第 ① 项用 git ls-files
+      # 才查得到东西（磁盘上有 ≠ clone 下来有）。
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 跑文档自检
+        run: pwsh -File ./check-docs.ps1

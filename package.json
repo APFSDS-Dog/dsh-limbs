@@ -4,6 +4,11 @@
   "type": "module",
   "description": "DSH 插件：模型选择器增强（可搜索、双栏、键盘可用的模型抽屉）+ 模型管理 + 对话复盘 + 窗口交接收尾框架（limbs_* 工具 / 项目面板 / 热注入）。A DSH plugin: enhanced model picker, model management, post-session review, and a window-handoff closeout framework (limbs_* tools, project panel, hot-layer injection).",
   "license": "MIT",
+  "scripts": {
+    "test": "node .dev/run-all.mjs",
+    "test:only": "node .dev/run-all.mjs --only",
+    "check": "pwsh -File ./check-docs.ps1"
+  },
   "engines": {
     "node": ">=20",
     "dsh": ">=0.2.0"
@@ -39,15 +44,18 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "detail",
     "README.md"
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "win32"
+      ]
     },
     "client": {
       "platform": "web",
-      "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-ui-conversation"
       ]

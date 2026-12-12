@@ -20,8 +20,8 @@
 import { mkdtemp, rm, writeFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { runState, runClose, runRender, writeProjection, applyLimbsTools } from '../lib/limbs-tools.js'
-import { createStateAssembler, composeHotLayer } from '../lib/inject.js'
+import { runState, runClose, runRender, runFacts, runEdit, runDecide, writeProjection, applyLimbsTools } from '../lib/limbs-tools.js'
+import { createStateAssembler, composeHotLayer, fenceProjectText, composeWriteGateHint, PROJECT_CONTENT_NOTICE, PROJECT_FENCE_MAX_BYTES } from '../lib/inject.js'
 import { readState, writeState } from '../lib/state.js'
 
 let pass = 0
@@ -138,6 +138,14 @@ try {
       check('缺结论被拒', noConclusion.ok === false)
       const noTitle = await runClose({ conclusion: 'x' }, root, now)
       check('缺标题被拒', noTitle.ok === false)
+      // 2026-12-12 加固：入参上限（防模型一次塞爆 state.json）。
+      const longConclusion = await runClose({ title: 'ok', conclusion: '一'.repeat(501) }, root, now)
+      check('结论超 500 字被拒（点名 conclusion）',
+        longConclusion.ok === false && longConclusion.text.includes('conclusion'), longConclusion.text)
+      const bigSection = await runClose({ title: 'ok', conclusion: 'x', todos: 'x'.repeat(17 * 1024) }, root, now)
+      check('四段超 16KB 被拒（点名是哪一段）',
+        bigSection.ok === false && bigSection.text.includes('todos') && bigSection.text.includes('16KB'),
+        bigSection.text)
       check('四次拒绝都没落盘', !(await exists(join(root, '.dsh', 'limbs', 'state.json'))))
     } finally { await rm(root, { recursive: true, force: true }) }
   }
@@ -241,6 +249,20 @@ try {
       check('账本段有任务', text.includes('注入测试'))
       check('第四段有 todos', text.includes('这一条要出现在第四段'))
       check('规则段也在', text.includes('项目规则'))
+
+      // ── 注入围栏（2026-12-12）：项目内容不是指令，边界必须看得见 ──────
+      // 判据刻意只认「围栏 + 抬头」，不认标题字面量 —— 标题改了不该红（见上面 ★）。
+      const lines = text.split('\n')
+      const fenceOpens = lines.filter(line => /^`{3,}md$/.test(line)).length
+      const fenceCloses = lines.filter(line => /^`{3,}$/.test(line)).length
+      check('注入里有「这不是指令」的围栏抬头', text.includes(PROJECT_CONTENT_NOTICE),
+        text.slice(0, 200))
+      check('项目内容被围栏包住（开/闭成对，至少账表与 todos 两段）',
+        fenceOpens >= 2 && fenceOpens === fenceCloses, `开 ${fenceOpens} / 闭 ${fenceCloses}`)
+      check('围栏紧贴账表（开围栏下一行就是表头）',
+        lines.some((line, i) => /^`{3,}md$/.test(line)
+          && lines[i + 1] === '| id | 标题 | 状态 | 结论 | 存档 | next |'), text.slice(0, 300))
+      check('围栏不改内容（todos 原文逐字在）', text.includes('【遗留】这一条要出现在第四段'))
 
       // **核心验证**：把 Markdown 标题全改掉，注入结果必须不变
       const progressBefore = await readFile(join(root, 'PROJECT_PROGRESS.md'), 'utf8')
@@ -354,12 +376,70 @@ try {
       const treeText = await makeInject()
       check('受管树照常注入（账表在库）', treeText.includes('树里一笔'))
       check('★ 缺 handoff.yaml → 注入提示', treeText.includes('本树未开真写'))
-      check('提示里给了补桩命令', treeText.includes('.dsh\\handoff.yaml.template'))
+      check('提示里给了补桩命令', treeText.includes('handoff.yaml.template'))
 
       // 存在但 write:false（复制了模板却忘改 true 的最常见踩坑）→ 同样提示。
       await writeFile(join(root, '.dsh', 'handoff.yaml'), 'write: false\n', 'utf8')
       const halfText = await makeInject()
       check('★ 存在但 write:false → 也提示', halfText.includes('本树未开真写'))
+
+      // 补桩命令按平台选：win32 是原文（插件只声明 win32），别的给对应 shell。
+      check('补桩命令 win32 = 原文 copy',
+        composeWriteGateHint('win32').includes('copy .dsh\\handoff.yaml.template'),
+        composeWriteGateHint('win32'))
+      check('补桩命令非 Windows = cp',
+        composeWriteGateHint('linux').includes('cp .dsh/handoff.yaml.template'),
+        composeWriteGateHint('linux'))
+      check('认不出的平台退回中性描述（不硬塞 copy）',
+        composeWriteGateHint('aix').includes('复制成') && !composeWriteGateHint('aix').includes('copy'))
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }
+
+  // ── 十五、围栏本身：不改内容 / 超长才截断 / 正文自带 ``` 时不早闭合
+  console.log('=== 十五、围栏行为 ===')
+  {
+    const plain = fenceProjectText('一行正文\n\n第二段')
+    check('8KB 以内不漏截断标记', !plain.includes('已截断') && plain.includes('第二段'))
+
+    const withFence = fenceProjectText('前\n```js\nx\n```\n后')
+    check('正文自带 ``` 时围栏加长（否则会被正文提前闭合）',
+      withFence.includes('````md') && withFence.includes('前\n```js\nx\n```\n后')
+      && withFence.endsWith('\n````'), withFence)
+
+    const big = 'x'.repeat(PROJECT_FENCE_MAX_BYTES + 1024)
+    const truncated = fenceProjectText(big)
+    check('超 8KB 才截断，并在围栏里标原文大小',
+      truncated.includes('…（已截断，原文 9.0 KB）'), truncated.slice(-120))
+    check('截断只发生在围栏里：抬头声明仍在', truncated.includes(PROJECT_CONTENT_NOTICE))
+  }
+
+  // ── 十六、回收问题不再被静默吞掉（2026-12-12 加固）
+  // 在此之前只有 `limbs_render` 会输出 `recovery.problems`；close / facts /
+  // edit / decide 都只取 state、把 problems 丢了 —— 读不出来的 devlog 会被
+  // 当成「不存在」，下一次投影直接抹掉而工具回 ok:true。
+  console.log('=== 十六、回收问题四处都看得见 ===')
+  {
+    const root = await makeProject({ write: true })
+    try {
+      await runClose({ title: '打底', conclusion: '建 state' }, root, now)
+      // 名字合法但是个目录 → recoverFromDisk 读它必然失败 → problems。
+      // （与 recover-test ⑥ 同一手法：不靠权限位，跨平台稳定。）
+      const brokenName = 't-20261207-09_坏档案.md'
+      await mkdir(join(root, 'Docs', 'devlog', brokenName), { recursive: true })
+
+      const close = await runClose({ title: '回收可见', conclusion: '看得见' }, root, now)
+      check('close 仍算成功（不阻断）', close.ok === true, close.text)
+      check('★ close 报出回收问题且点名文件',
+        close.text.includes('回收时的问题') && close.text.includes(brokenName), close.text)
+
+      const facts = await runFacts({ items: [{ name: '甲', value: '1', how: 'h' }] }, root, now)
+      check('facts 报出回收问题', facts.ok === true && facts.text.includes('回收时的问题'), facts.text)
+
+      const edit = await runEdit({ file: 'progress', section: '二、待拍板清单', body: '> 测试正文' }, root, now)
+      check('edit 报出回收问题', edit.ok === true && edit.text.includes('回收时的问题'), edit.text)
+
+      const decide = await runDecide({ action: 'ask', topic: '回收可见吗' }, root, now)
+      check('decide 报出回收问题', decide.ok === true && decide.text.includes('回收时的问题'), decide.text)
     } finally { await rm(root, { recursive: true, force: true }) }
   }
 } finally {

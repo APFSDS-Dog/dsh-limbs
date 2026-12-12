@@ -2,6 +2,6 @@
   "meta": {
     "title": "Limbs",
     "description": "One searchable model selector for every platform a session can reach, plus a plain-language reasoning level manager, a post-session review, and a window-handoff closeout framework (limbs_* tools, project panel, hot-layer injection).",
-    "detail": "README.md"
+    "detail": "detail/DETAIL.md"
   }
 }

@@ -20,7 +20,18 @@
 
 **npm**：尚未发布到 npm —— 请先用上面的本地 bundle 方式安装；发布后会在这里更新一行命令。手动安装与卸载细节见下方 [安装](#安装)。
 
-**兼容**：DSH >= 0.2.0 · Node >= 20
+**兼容**：DSH >= 0.2.0（只在 **0.2.2-rc.5** 上实测过，更新的版本没验） · Node >= 20 · **仅 Windows**（`package.json` 的 `dsh.bundle.platforms` 已声明 `win32`；macOS / Linux 不安装、不做适配）
+
+### 装上之后怎么开始（交接框架是重点，但不在第一屏）
+
+1. **左栏点「项目」** → 右上「+ 新建项目」→ 挑一个**空目录**（非空目录也能用，但只补缺、不动你的文件）
+2. **进项目页 → 配置条把「真写」打开** —— 默认是关的；关着时收尾只回显、不落盘（这是故意的）
+3. 回对话把这一轮的活干完 → 说「**任务收尾**」，或点项目页的「收尾」按钮（它会给当前会话的 Agent 发一条指令）
+4. Agent 调 `limbs_close` 写账行 + 建 devlog；项目页的**文件地图**和账本能看到结果
+5. **下次新会话开头会自动带上**上次的任务账 / 待拍板 / 实测快照 —— 不用再重讲项目背景
+
+> 随包注册了 4 个技能，命中关键词会自动加载：说「任务收尾」「要拍板 / 列个选项」「把这事派出去」「收到一份策划」即可。
+> 账本真源是 `<项目>/.dsh/limbs/state.json`（不入库）；`PROJECT_PROGRESS.md` / `PROJECT_STATUS.md` 是它的投影，**别手改**。
 
 ## 这是什么
 
@@ -154,6 +165,18 @@ pnpm install
 
 `package.json` 里的 `dsh.bundle.patch` 指向 [cordis.patch.yml](cordis.patch.yml)，由它在加载器里插入插件条目；`dsh.client` 声明这是 Web 客户端插件。
 
+### 安装后自检（5 步）
+
+| # | 看哪里 | 正常的样子 |
+|---|---|---|
+| ① | 插件管理列表里的 `dsh-limbs` 条目 | 有图标（`icon.svg`）和标题「手脚 (Limbs)」 |
+| ② | composer 的模型座位 | 点开是**可搜索抽屉**（搜索框 + 左侧提供商栏），不是原生下拉 |
+| ③ | 设置 → 分区列表 | 多一项「模型管理」 |
+| ④ | 右栏 | 多出「复盘」「项目」两个 tab |
+| ⑤ | `<DSH_HOME>/dsh-limbs/host-status.json` | `bridges` 里 `modelSettings` / `review` / `handoff` 三个桥都是 `mounted` |
+
+⑤ 是唯一能一眼分开「插件没装上」和「Host 路由没挂上」的证据：写着 `pending` / `skipped` / `error` 就是 Host 半侧没起来，**刷新页面没用，要重启 DSH**（`lib/host.js` 不随页面刷新重载）。①②③④ 缺一项时，先看 ⑤ 再动别的。
+
 ## 关闭 · 恢复内置选择器
 
 不需要卸载，停用这一行即可，内置控件立刻回来：
@@ -170,6 +193,30 @@ pnpm install
 彻底移除时，把 `dsh.profile.bundles` 里的 `dsh-limbs` 和 `dependencies` 里的那一行一起去掉，再重新安装依赖。
 
 > ⚠️ **不要**去禁用官方的 `@deepseek-ai/dsh-client-ui-model-selection`。`ctx.modelDirectories` 服务和 `/model` 命令都由它提供，禁掉会连带失去目录数据，本插件就无模型可选了。替换靠的是同槽位 `priority: -1`，不是禁用。
+
+### 卸载会留下什么
+
+停用或整个移除插件后，下面这些**不会自动删**（要清就手动删）：
+
+**`<DSH_HOME>/dsh-limbs/`（全机，跟项目无关）**
+
+| 文件 | 是什么 |
+|---|---|
+| `model-settings.json` | 模型档位（按账号分桶） |
+| `defaults.yaml` | 全局默认交接配置（真写闸的全局层） |
+| `project-registry.json` | 项目登记簿（面板里那份项目列表） |
+| `reviews/` | 复盘报告（`<sessionId>.md`，只留最近 20 份 / 30 天内） |
+| `host-status.json` | 桥诊断（三个桥挂没挂） |
+
+**每个被管理的项目里**
+
+| 路径 | 是什么 | 值得注意 |
+|---|---|---|
+| `.dsh/limbs/state.json` | 项目状态**真源**（账本 / 待拍板 / 事实快照 / 任务） | **删了等于丢账本** —— `PROJECT_PROGRESS.md` 只是它的投影，真源没了就渲染不回来 |
+| `.dsh/handoff.yaml` | 真写闸（`write: true` + 权限档） | 删了写盘闸就是关的（只回显不落盘）；要恢复就把 `.dsh/handoff.yaml.template` 复制回来再开 `write: true` |
+| `.dsh/limbs-rules.md` | 插件规则（每轮注入） | **跟着仓库走，要入库**；卸载插件不删它，它也不该被删 |
+
+> `state.json` 与 `handoff.yaml` 是故意不入库的（后者入库 = 默认允许真写），所以它们只在本机 —— 换机器 / 新 clone 时按「数据与隐私」里的补桩说明重建 `handoff.yaml`。
 
 ## 配置
 
@@ -220,7 +267,7 @@ localStorage['dsh-limbs:level-config'] = JSON.stringify({ showMax: false })
 
 ## 主题与样式令牌
 
-插件里的每一个颜色、边框和阴影都取自 DSH 官方设计令牌（`--dsw-*`），没有自造的颜色变量。**任何主题只要覆盖了官方令牌，本插件就自动跟着变**，不需要改插件代码。全部 19 个令牌已对照当前 DSH 版本的主题表逐个核对，均存在。
+插件里的每一个颜色、边框和阴影都取自 DSH 官方设计令牌（`--dsw-*`），没有自造的颜色变量。**任何主题只要覆盖了官方令牌，本插件就自动跟着变**，不需要改插件代码。全部 23 个令牌已对照当前 DSH 版本的主题表逐个核对，均存在（数字以 [lib/client.js](lib/client.js) 实际使用为准）。
 
 | 用途 | 令牌 | 浅色 / 深色 |
 |---|---|---|
@@ -300,6 +347,8 @@ lib/client.js       # Client 半侧：座位注册 + 双栏抽屉 + 模型管理
 lib/model-management/levels.js  # 模型档位单一真源 + 旧配置映射
 locale/en.json      # 插件列表标题/描述（英文）
 locale/zh.json      # 插件列表标题/描述（中文）
+detail/DETAIL.md    # 插件管理详情页：一句介绍 + 一张功能图（随包发布）
+detail/preview.png  # 详情页那张图（`meta.detail` 引用，图必须和文档同级）
 icon.svg            # 插件图标
 ```
 
@@ -314,6 +363,15 @@ icon.svg            # 插件图标
 `lib/host.js` 是 Host 半侧，**刷新页面不会重载它——改完必须重启 DSH**。
 
 离线测试（不启动 DSH，用 Electron 当 Node）：
+
+**一条命令跑全部**（30 套，跳过要真实 `DSH_HOME` 的 `review-home-smoke.mjs`）：
+
+```pwsh
+npm test                 # = node .dev/run-all.mjs
+npm run test:only -- state-model   # 只跑名字匹配的套
+```
+
+下面是可以单跑的完整清单（排查时按需）：
 
 ```pwsh
 $env:ELECTRON_RUN_AS_NODE='1'
@@ -345,10 +403,16 @@ $env:ELECTRON_RUN_AS_NODE='1'
 & '<DSH 可执行文件>' .dev\limbs-facts-test.mjs          # limbs_facts：闸 / 整节替换 / 参数校验 / 纯面板项目
 & '<DSH 可执行文件>' .dev\write-lock-test.mjs           # Q25：进程内写盘互斥（并发两笔收尾不互相覆盖 / 失败不阻断）
 & '<DSH 可执行文件>' .dev\regress-20261208-test.mjs     # 2026-12-08 体检回归：updatedAt / 非法 id / 竖线转义 / 手写小节保留
+& '<DSH 可执行文件>' .dev\write-guard-test.mjs           # 写盘守卫：坏真源 / 旧数据未迁移 / 显式 write:false / 全新项目
+& '<DSH 可执行文件>' .dev\decisions-fields-test.mjs      # 二级页决策摘要：结构化字段 + 真源优先 + 坏真源回退
+& '<DSH 可执行文件>' .dev\recover-test.mjs              # 回收：账行/devlog 收进真源（state 赢 / 幂等 / 坏档案进 problems）
+& '<DSH 可执行文件>' .dev\template-check-stub-test.mjs  # 新建项目模板里的 check-docs.ps1 桩（空账表必过 / 缺文件必红）
 & '<DSH 可执行文件>' tools\render-check.mjs             # 模块一选择器回归
 ```
 
 > 条数以每套脚本自己的输出为准（`passed, 0 failed`），**不在文档里写死** —— 加了断言就会过期。
+>
+> `.dev/asar-*.mjs`（`asar-grep` / `asar-list` / `asar-probe` …）是**只读排查脚本** —— 翻 `app.asar` 看源码用的，不跑断言、**不是测试**，所以不在上面这份清单里，别塞进回归。
 
 **验收收尾链路走 Agent 路**：面板点「收尾」会给当前会话的 Agent 发一条「任务收尾」指令，
 由 Agent 调 `limbs_close` 写账本（`write:true` + 权限档两道闸）。没有独立的「面板直接写盘」验收脚本；

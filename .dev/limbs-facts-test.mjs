@@ -109,6 +109,23 @@ try {
     const badDate = await runFacts({ checkedAt: '2026/12/08', items: [{ name: '甲', value: '1', how: 'h' }] }, root, now)
     check('坏日期拒绝', badDate.ok === false && badDate.text.includes('YYYY-MM-DD'))
 
+    // 2026-12-12 加固：入参上限（防模型一次塞爆 state.json）。
+    const tooMany = await runFacts({
+      items: Array.from({ length: 201 }, (_, index) => ({ name: `项 ${index + 1}`, value: '1', how: 'h' })),
+    }, root, now)
+    check('items 超 200 条被拒（说清上限）',
+      tooMany.ok === false && tooMany.text.includes('200'), tooMany.text)
+
+    const longName = await runFacts({
+      items: [
+        { name: '甲', value: '1', how: 'h' },
+        { name: '一'.repeat(81), value: '2', how: 'h' },
+      ],
+    }, root, now)
+    check('单条 name 超 80 字被拒且点名是哪一条',
+      longName.ok === false && longName.text.includes('第 2 条') && longName.text.includes('80'),
+      longName.text)
+
     const state = (await readState(root)).state
     check('被拒后没写任何快照', state.facts.items.length === 0 && state.facts.checkedAt === null)
   }

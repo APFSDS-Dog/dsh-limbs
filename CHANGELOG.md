@@ -13,7 +13,6 @@
 - 全局默认三级合并进真闸：新增 `readEffectiveHandoffConfig`（代码默认 → 全局 defaults.yaml → 项目 .dsh/handoff.yaml），界面显示与真写闸同一套口径，不再有「界面显示开、实际没开」。
 
 ### 修复
-- 收尾表单补 `next` 输入（账行 next 不再恒为 `—`）。
 - 迁移标题正则对齐（「已定 / 状态快照 / 快照」不再静默丢数据）。
 - `limbs_render` 的 `migrate:true` 写真源补 write 闸。
 - `limbs_decide list` 在只读会话也能读。

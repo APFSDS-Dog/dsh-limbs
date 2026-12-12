@@ -306,5 +306,40 @@ function panelOpen(body) {
   check('F: 模型 section still reached', modelsCellClicked(body))
 }
 
+// No launcher at all: the helper must SAY so (false) instead of vanishing, so the
+// caller can show the "open Settings → Models yourself" fallback.
+{
+  const body = new El('body')
+  const { api } = run(block, { docRoot: body })
+  check('G: no launcher → returns false so the caller can hint', api.openModelsSettings() === false)
+}
+
+// A throwing probe must not reach the UI, and must warn exactly once (the button
+// can be clicked repeatedly — one line per click would flood the console).
+{
+  const brokenDoc = { *walk() { throw new Error('boom') } }
+  const { api } = run(block, { docRoot: brokenDoc })
+  const originalWarn = console.warn
+  const warnings = []
+  console.warn = (...args) => { warnings.push(args) }
+  let threw = null
+  try {
+    try {
+      check('H: throwing probe → returns false, does not throw', api.openModelsSettings() === false)
+      api.openModelsSettings()
+      api.openModelsSettings()
+    } catch (error) {
+      threw = error
+    }
+  } finally {
+    console.warn = originalWarn
+  }
+  check('H: probe error never escapes the helper', threw === null, String(threw))
+  check('H: probe failure warns once, with the plugin tag',
+    warnings.length === 1
+      && String(warnings[0][0]).includes('[dsh-limbs] settings nav probe failed'),
+    JSON.stringify(warnings.map((args) => String(args[0]))))
+}
+
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILED`)
 process.exit(failed === 0 ? 0 : 1)

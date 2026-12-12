@@ -113,6 +113,11 @@ try {
     check('file 非法拒绝', badFile.ok === false && badFile.text.includes('status / progress'))
     const noBody = await runEdit({ file: 'status' }, root, now)
     check('缺 body 拒绝', noBody.ok === false && noBody.text.includes('body'))
+    // 2026-12-12 加固：body 上限 64KB（防模型把整篇文档贴进来 → state.json 膨胀）。
+    const hugeBody = await runEdit({ file: 'status', body: 'x'.repeat(64 * 1024 + 1) }, root, now)
+    check('body 超 64KB 拒绝（说清字节数）',
+      hugeBody.ok === false && hugeBody.text.includes('64KB') && hugeBody.text.includes('body'),
+      hugeBody.text)
   }
 
   // ── ⑦ 空串 body 清空

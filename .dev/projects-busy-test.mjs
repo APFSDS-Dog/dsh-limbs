@@ -231,8 +231,11 @@ const actsButtons = (view) => allByClass(view, 'btn')
   check('① running：两个按钮的 title 都写明原因（不静默置灰）',
     buttons.every((node) => String(node.props.title ?? '').includes('这一轮结束会自动解锁')),
     JSON.stringify(buttons.map((node) => node.props.title)))
-  check('① running：跑自检 / 打开项目目录仍可用（设计稿 §4 状态 B）',
-    allByClass(view, 'tbtn').length === 2
+  // 2026-12-12：「跑自检」已删（它从来没有产出，只弹一句「要另开一段」），
+  // 次级动作区只剩「打开项目目录」一颗。设计稿 §4 状态 B 的语义不变：
+  // Agent 在跑时，查看类动作仍然可用。
+  check('① running：打开项目目录仍可用（设计稿 §4 状态 B）',
+    allByClass(view, 'tbtn').length === 1
     && allByClass(view, 'tbtn').every((node) => node.props.disabled !== true),
     JSON.stringify(allByClass(view, 'tbtn').map((node) => node.props.disabled)))
   check('① running：动作区没有加 acts--locked（那是非受管的样式）',

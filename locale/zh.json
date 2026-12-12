@@ -2,6 +2,6 @@
   "meta": {
     "title": "手脚 (Limbs)",
     "description": "可搜索的全平台模型选择器 + 全中文推理档位管理 + 对话复盘 + 窗口交接收尾框架（limbs_* 工具 / 项目面板 / 热注入），设置按账号保存。",
-    "detail": "README.md"
+    "detail": "detail/DETAIL.md"
   }
 }

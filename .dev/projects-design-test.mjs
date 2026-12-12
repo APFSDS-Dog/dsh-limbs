@@ -342,8 +342,9 @@ check('① 状态行：账表 27 条', text.includes('账表') && /账表\s*\|\s
   || text.includes('27'), text.slice(0, 200))
 check('① 状态行：最近收尾 id（最后一条有冷存档的账行）', text.includes('t-20261127-06'),
   text.slice(0, 300))
-// 硬约束 2：没有 lastCheck 记录 → 必须是灰色「未跑过」
-check('① 自检：没有记录显示「自检未跑过」', text.includes('自检未跑过'))
+// 硬约束 2（2026-12-12 调整）：没有 lastCheck 记录 → **不渲染**自检状态。
+// 旧版常驻渲染「自检未跑过」；一个永远不变的状态会训练用户无视整块状态栏。
+check('① 自检：没有记录时不渲染自检状态', !text.includes('自检未跑过'))
 check('① 自检：**没有**默认给「自检通过」', !text.includes('自检通过'))
 
 // Q20（2026-12-04 拍板）：① 更名「项目规则」，② 「项目现状」，③ 「项目任务」。
@@ -389,8 +390,10 @@ check('② ①②③ 是合并行（mrow ×3），不再是「层头 + 文件行
 
 check('③ 动作区：主按钮是「收尾」', text.includes('收尾'))
 check('③ 动作区：次按钮「收尾并提交」', text.includes('收尾并提交'))
-check('③ 动作区：跑自检 / 打开项目目录',
-  text.includes('跑自检') && text.includes('打开项目目录'))
+check('③ 动作区：打开项目目录', text.includes('打开项目目录'))
+// 2026-12-12：删掉「跑自检」——它从来没产出过（点了只弹一句「要另开一段」），
+// 一颗永远没结果的按钮会劝退用户，不如没有。自检仍由收尾链路自动触发。
+check('③ 动作区：不再有死按钮「跑自检」', !text.includes('跑自检'))
 // 决策 1+2 后：不再有「缺口令」态 —— 写盘只认 write:true + 权限档，
 // 收尾按钮只给 Agent 发指令。写盘开 + 空闲 → 两个收尾按钮都可用。
 check('③ 收尾（不提交）可点',
@@ -742,6 +745,81 @@ log('== 不回归')
   const row3 = hosts(nodes3, 'div')[0]
   row3.props.onClick({ target: { closest: () => null } })
   check('单点一下后还没立刻触发（等 250ms 判双击）', viewed2 === 0, String(viewed2))
+}
+
+// ── 决策摘要卡（2026-12-12）：待拍板 / 已拍板从「只有数据」变成「有界面」──
+{
+  const withItems = render(T.M8Decisions, {
+    pending: [{ q: 'Q9', topic: '要不要发 npm', why: '待项目主定', blocking: '收尾' }],
+    decided: [{ q: 'Q8', conclusion: '选 A' }],
+  })
+  const text = textOf(withItems)
+  check('决策卡：显示计数', /待拍板\s*1\s*·\s*已拍板\s*1/.test(text.replace(/\s+/g, ' ')),
+    text.slice(0, 160))
+  check('决策卡：显示编号与事项', text.includes('Q9') && text.includes('要不要发 npm'), text.slice(0, 160))
+  check('决策卡：有阻塞时给标记', text.includes('有阻塞'), text.slice(0, 160))
+  check('决策卡：why 进 title（不占版面）',
+    String(hosts(withItems, 'li')[0]?.props?.title ?? '').includes('待项目主定'),
+    JSON.stringify(hosts(withItems, 'li')[0]?.props?.title))
+
+  const emptyCard = render(T.M8Decisions, { pending: [], decided: [] })
+  const emptyText = textOf(emptyCard)
+  check('决策卡：空态说明「记了会出现」', emptyText.includes('没有待拍板'), emptyText.slice(0, 160))
+  check('决策卡：空态计数仍是 0', /待拍板\s*0/.test(emptyText.replace(/\s+/g, ' ')), emptyText.slice(0, 160))
+}
+
+// ── 收尾并提交：必须过确认层（2026-12-12）──────────────────────────────
+{
+  const source = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
+  check('收尾并提交默认先弹确认（有 setConfirmCommit(true)）',
+    /onCloseoutCommit:[\s\S]{0,900}?setConfirmCommit\(true\)/.test(source))
+  check('确认层可被「不再提示」跳过（偏好读 localStorage）',
+    source.includes('M8_SKIP_COMMIT_CONFIRM_KEY')
+    && /onCloseoutCommit:[\s\S]{0,900}?skipCommitConfirm === true/.test(source))
+  check('确认层文案齐（标题 / 说明 / 确认 / 取消 / 不再提示）',
+    ['commitConfirmTitle', 'commitConfirmBody', 'commitConfirmGo', 'commitConfirmCancel', 'commitConfirmSkip']
+      .every((key) => source.includes(key)))
+  check('确认说明写明「不 push」',
+    /commitConfirmBody[\s\S]{0,220}?不 push/.test(source) || source.includes('不 push'))
+  // 弹窗形态：居中卡片（不是铺满面板），且带尺寸档
+  check('确认层是居中卡片（不是 100% 铺满面板）',
+    /\.m8modal\{[^}]*align-items:center/.test(source)
+    && !/\.m8modal-panel\{[^}]*;height:100%/.test(source)
+    && /\.m8modal-panel\{[^}]*max-width:440px/.test(source))
+  check('弹窗支持 sm / lg 尺寸档',
+    source.includes('m8modal-panel--sm') && source.includes('m8modal-panel--lg'))
+}
+
+// ── 「不再提示」开关：位置在动作区按钮右边（2026-12-12 项目主指定）────────
+{
+  const source = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
+  check('开关在动作区（arow-skip），不在弹窗里',
+    source.includes("className: 'arow-skip'") && !source.includes("className: 'm8confirm-skip'"))
+
+  const acts = render(T.M8Acts, {
+    state: 'idle',
+    write: true,
+    openable: true,
+    skipConfirm: false,
+    onToggleSkip: () => {},
+    onCloseout: () => {},
+    onCloseoutCommit: () => {},
+    onOpenDir: () => {},
+    lastCloseout: null,
+  })
+  check('动作区渲染出「不再提示」开关', allByClass(acts, 'arow-skip').length === 1,
+    String(allByClass(acts, 'arow-skip').length))
+  check('开关默认不勾', hosts(acts, 'input')[0]?.props?.checked === false,
+    JSON.stringify(hosts(acts, 'input')[0]?.props?.checked))
+  check('开关文案写着「不再提示」', textOf(acts).includes('不再提示'), textOf(acts).slice(0, 200))
+
+  // 不传 skipConfirm（宽页 / 离线渲染旧路径）时不渲染开关，也不抛错
+  const actsNoSkip = render(T.M8Acts, {
+    state: 'idle', write: true, openable: true,
+    onCloseout: () => {}, onCloseoutCommit: () => {}, onOpenDir: () => {},
+    lastCloseout: null,
+  })
+  check('没给开关参数时不渲染（向后兼容）', allByClass(actsNoSkip, 'arow-skip').length === 0)
 }
 
 log('== summary')
