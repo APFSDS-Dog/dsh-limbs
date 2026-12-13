@@ -390,18 +390,23 @@ check('② ①②③ 是合并行（mrow ×3），不再是「层头 + 文件行
 
 check('③ 动作区：主按钮是「收尾」', text.includes('收尾'))
 check('③ 动作区：次按钮「收尾并提交」', text.includes('收尾并提交'))
+// 2026-12-13：补第三段 —— 完整流程是「收尾 → 提交 → 推送」。
+check('③ 动作区：第三个按钮「收尾并推送」', text.includes('收尾并推送'))
 check('③ 动作区：打开项目目录', text.includes('打开项目目录'))
 // 2026-12-12：删掉「跑自检」——它从来没产出过（点了只弹一句「要另开一段」），
 // 一颗永远没结果的按钮会劝退用户，不如没有。自检仍由收尾链路自动触发。
 check('③ 动作区：不再有死按钮「跑自检」', !text.includes('跑自检'))
 // 决策 1+2 后：不再有「缺口令」态 —— 写盘只认 write:true + 权限档，
-// 收尾按钮只给 Agent 发指令。写盘开 + 空闲 → 两个收尾按钮都可用。
+// 收尾按钮只给 Agent 发指令。写盘开 + 空闲 → 三个收尾按钮都可用。
 check('③ 收尾（不提交）可点',
   allByClass(view, 'btn')[0]?.props?.disabled !== true,
   String(allByClass(view, 'btn')[0]?.props?.disabled))
 check('③ 收尾并提交也可点（没有口令闸了）',
   allByClass(view, 'btn')[1]?.props?.disabled !== true,
   String(allByClass(view, 'btn')[1]?.props?.disabled))
+check('③ 收尾并推送也可点',
+  allByClass(view, 'btn')[2]?.props?.disabled !== true,
+  String(allByClass(view, 'btn')[2]?.props?.disabled))
 check('③ 上次收尾时间来自最新 devlog 的 mtime', text.includes('上次收尾'),
   text.slice(0, 0) + '')
 
@@ -768,11 +773,11 @@ log('== 不回归')
   check('决策卡：空态计数仍是 0', /待拍板\s*0/.test(emptyText.replace(/\s+/g, ' ')), emptyText.slice(0, 160))
 }
 
-// ── 收尾并提交：必须过确认层（2026-12-12）──────────────────────────────
+// ── 收尾后动作：三段与各自的确认层（2026-12-12 起，2026-12-13 补推送）──────
 {
   const source = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
-  check('收尾并提交默认先弹确认（有 setConfirmCommit(true)）',
-    /onCloseoutCommit:[\s\S]{0,900}?setConfirmCommit\(true\)/.test(source))
+  check('收尾并提交默认先弹确认（confirmMode = commit）',
+    /onCloseoutCommit:[\s\S]{0,900}?setConfirmMode\('commit'\)/.test(source))
   check('确认层可被「不再提示」跳过（偏好读 localStorage）',
     source.includes('M8_SKIP_COMMIT_CONFIRM_KEY')
     && /onCloseoutCommit:[\s\S]{0,900}?skipCommitConfirm === true/.test(source))
@@ -781,6 +786,15 @@ log('== 不回归')
       .every((key) => source.includes(key)))
   check('确认说明写明「不 push」',
     /commitConfirmBody[\s\S]{0,220}?不 push/.test(source) || source.includes('不 push'))
+  // 推送：另一档确认，**不参与「不再提示」**（对外动作）。
+  check('收尾并推送存在且走 push 确认',
+    /onCloseoutPush:[\s\S]{0,900}?setConfirmMode\('push'\)/.test(source))
+  check('推送确认不接受「不再提示」',
+    !/onCloseoutPush:[\s\S]{0,900}?skipCommitConfirm/.test(source))
+  check('推送确认层文案齐（对外动作说明）',
+    ['pushConfirmTitle', 'pushConfirmBody', 'closeoutPush'].every((key) => source.includes(key)))
+  check('推送指令文案是「任务收尾并推送」',
+    source.includes("'任务收尾并推送'"))
   // 弹窗形态：居中卡片（不是铺满面板），且带尺寸档
   check('确认层是居中卡片（不是 100% 铺满面板）',
     /\.m8modal\{[^}]*align-items:center/.test(source)
@@ -788,6 +802,9 @@ log('== 不回归')
     && /\.m8modal-panel\{[^}]*max-width:440px/.test(source))
   check('弹窗支持 sm / lg 尺寸档',
     source.includes('m8modal-panel--sm') && source.includes('m8modal-panel--lg'))
+  // 三个按钮在窄栏要能换行，别挤成一条缝
+  check('动作区按钮行允许换行',
+    /\.acts \.arow\{[^}]*flex-wrap:wrap/.test(source))
 }
 
 // ── 「不再提示」开关：位置在动作区按钮右边（2026-12-12 项目主指定）────────

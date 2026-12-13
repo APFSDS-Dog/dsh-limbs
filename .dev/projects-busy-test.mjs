@@ -2,7 +2,7 @@
  * 模块八 · 收尾按钮「忙闲判断」接真实会话状态 —— 离线断言。
  *
  * 只验三件事，不重复验界面文案（那套在 `.dev/projects-design-test.mjs`）：
- *   ① 会话 running 时，两个收尾按钮都不可用，状态条说清楚为什么；
+ *   ① 会话 running 时，三个收尾按钮都不可用，状态条说清楚为什么；
  *   ② 会话 idle 时，按钮按原有规则可点；
  *   ③ 读不到状态（hook 缺失 / 返回 null / 抛错）→ 降级为 idle，**不许把按钮全灰**；
  *   ④ running → idle 时同一页面重渲染就自动变亮（不需要重挂载）；
@@ -221,14 +221,14 @@ const actsButtons = (view) => allByClass(view, 'btn')
   const view = render(T.M8Acts, actsProps({ state: 'running' }))
   const buttons = actsButtons(view)
   const text = textOf(view)
-  check('① running：两个收尾按钮都不可用',
-    buttons.length === 2 && buttons.every((node) => node.props.disabled === true),
+  check('① running：三个收尾按钮都不可用',
+    buttons.length === 3 && buttons.every((node) => node.props.disabled === true),
     JSON.stringify(buttons.map((node) => node.props.disabled)))
   check('① running：状态条说明「Agent 正在跑任务 · 收尾已锁定」',
     text.includes('正在跑任务') && text.includes('锁定'), text.slice(0, 120))
   check('① running：状态条带脉冲点（不是普通提示样式）',
     allByClass(view, 'pulse').length === 1, String(allByClass(view, 'pulse').length))
-  check('① running：两个按钮的 title 都写明原因（不静默置灰）',
+  check('① running：三个按钮的 title 都写明原因（不静默置灰）',
     buttons.every((node) => String(node.props.title ?? '').includes('这一轮结束会自动解锁')),
     JSON.stringify(buttons.map((node) => node.props.title)))
   // 2026-12-12：「跑自检」已删（它从来没有产出，只弹一句「要另开一段」），
@@ -244,8 +244,8 @@ const actsButtons = (view) => allByClass(view, 'btn')
 {
   const view = render(T.M8Acts, actsProps())
   const buttons = actsButtons(view)
-  check('② idle：两个收尾按钮都可用',
-    buttons.length === 2 && buttons.every((node) => node.props.disabled !== true),
+  check('② idle：三个收尾按钮都可用',
+    buttons.length === 3 && buttons.every((node) => node.props.disabled !== true),
     JSON.stringify(buttons.map((node) => node.props.disabled)))
   check('② idle：没有锁图标、没有「正在跑任务」',
     !textOf(view).includes('正在跑任务'), textOf(view).slice(0, 120))
@@ -254,7 +254,7 @@ const actsButtons = (view) => allByClass(view, 'btn')
   const view = render(T.M8Acts, actsProps({ state: 'unmanaged' }))
   const buttons = actsButtons(view)
   const text = textOf(view)
-  check('⑤ 非受管：两个都不可用', buttons.every((node) => node.props.disabled === true))
+  check('⑤ 非受管：收尾按钮都不可用', buttons.every((node) => node.props.disabled === true))
   check('⑤ 非受管：状态条仍是「非受管 · 收尾没有落点」',
     text.includes('非受管') && text.includes('收尾没有落点'), text.slice(0, 120))
   check('⑤ 非受管：动作区仍带 acts--locked 样式',
@@ -318,8 +318,8 @@ function makeStore(options = {}) {
   const props = { store, state: store.getSnapshot(), pluginCtx: undefined, sessionRunning: true }
   const busy = render(T.LimbsProjectDetailPage, props)
   const busyButtons = allByClass(busy, 'btn')
-  check('① 页面：会话在跑 → 动作区两个收尾按钮不可用',
-    busyButtons.length === 2 && busyButtons.every((node) => node.props.disabled === true),
+  check('① 页面：会话在跑 → 动作区三个收尾按钮不可用',
+    busyButtons.length === 3 && busyButtons.every((node) => node.props.disabled === true),
     JSON.stringify(busyButtons.map((node) => node.props.disabled)))
   check('① 页面：动作区状态条写「正在跑任务」',
     textOf(busy).includes('正在跑任务'), textOf(busy).slice(0, 120))
@@ -327,8 +327,8 @@ function makeStore(options = {}) {
   // ④ 同一份页面状态原地重渲染（不刷新、不重挂载）→ 按钮变亮。
   const idle = render(T.LimbsProjectDetailPage, { ...props, sessionRunning: false })
   const idleButtons = allByClass(idle, 'btn')
-  check('④ running → idle：同一页面重渲染后两个按钮都可点',
-    idleButtons.length === 2 && idleButtons.every((node) => node.props.disabled !== true),
+  check('④ running → idle：同一页面重渲染后三个按钮都可点',
+    idleButtons.length === 3 && idleButtons.every((node) => node.props.disabled !== true),
     JSON.stringify(idleButtons.map((node) => node.props.disabled)))
   check('④ 变亮后状态条不再写「正在跑任务」',
     !textOf(idle).includes('正在跑任务'))
@@ -355,7 +355,7 @@ function makeStore(options = {}) {
   const view = render(T.LimbsProjectDetailPage, { store, state: store.getSnapshot(), pluginCtx: undefined })
   const buttons = allByClass(view, 'btn')
   check('③ 页面：读不到状态 → 降级为 idle，按钮可点（不能因为接不上就全灰）',
-    buttons.length === 2 && buttons.every((node) => node.props.disabled !== true),
+    buttons.length === 3 && buttons.every((node) => node.props.disabled !== true),
     JSON.stringify(buttons.map((node) => node.props.disabled)))
 }
 {
@@ -402,14 +402,14 @@ log('== 一级页 / 二级页同一个组件')
   })
   const buttons = allByClass(view, 'btn')
   check('④ 面板：useSession 说在跑 → 收尾按钮灰',
-    buttons.length === 2 && buttons.every((node) => node.props.disabled === true),
+    buttons.length === 3 && buttons.every((node) => node.props.disabled === true),
     JSON.stringify(buttons.map((node) => node.props.disabled)))
 
   running = false
   const after = render(T.LimbsProjectsPanel, { store, pluginCtx: undefined, sessionId: 'session-abc', ...hooks })
   const afterButtons = allByClass(after, 'btn')
   check('④ 面板：会话转为空闲后重渲染 → 按钮变亮（不用刷新页面）',
-    afterButtons.length === 2 && afterButtons.every((node) => node.props.disabled !== true),
+    afterButtons.length === 3 && afterButtons.every((node) => node.props.disabled !== true),
     JSON.stringify(afterButtons.map((node) => node.props.disabled)))
 }
 
