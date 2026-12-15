@@ -20,7 +20,7 @@
 
 **npm**：尚未发布到 npm —— 请先用上面的本地 bundle 方式安装；发布后会在这里更新一行命令。手动安装与卸载细节见下方 [安装](#安装)。
 
-**兼容**：DSH >= 0.2.0（只在 **0.2.2-rc.5** 上实测过，更新的版本没验） · Node >= 20 · **仅 Windows**（`package.json` 的 `dsh.bundle.platforms` 已声明 `win32`；macOS / Linux 不安装、不做适配）
+**兼容**：DSH `>= 0.2.0 < 0.4.0`（**0.2.2-rc.5** 与 **0.3.0-rc.2** 上实测通过） · Node >= 20 · **仅 Windows**（`package.json` 的 `dsh.bundle.platforms` 已声明 `win32`；macOS / Linux 不安装、不做适配）
 
 ### 装上之后怎么开始（交接框架是重点，但不在第一屏）
 
